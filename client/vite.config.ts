@@ -10,12 +10,8 @@ export default defineConfig({
     alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
   server: {
-    // The Express server runs on :3000. Proxy API calls so the browser sees one origin.
-    proxy: {
-      '/api': {
-        target: 'http://localhost:3000',
-        rewrite: (p) => p.replace(/^\/api/, ''),
-      },
-    },
+    // The Express server runs on :3000 and serves its API under /api.
+    // Proxy so the browser sees one origin, like in production.
+    proxy: { '/api': 'http://localhost:3000' },
   },
 })

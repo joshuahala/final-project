@@ -27,12 +27,31 @@ export type EventInput = {
 
 // Requests go to /api, which the Vite dev server proxies to the Express server.
 const BASE = '/api'
+const TOKEN_KEY = 'time-tracker-token'
+
+export const auth = {
+  getToken: () => localStorage.getItem(TOKEN_KEY),
+  setToken: (token: string) => localStorage.setItem(TOKEN_KEY, token),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+}
+
+/** Thrown when the server says we're not signed in (HTTP 401). */
+export class UnauthorizedError extends Error {}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = auth.getToken()
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
   })
+  if (res.status === 401 && path !== '/login') {
+    auth.clear()
+    throw new UnauthorizedError('Please sign in')
+  }
   if (!res.ok) {
     let message = `Request failed (${res.status})`
     try {
@@ -48,6 +67,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getSession: () => request<{ ok: true; authRequired: boolean }>('/session'),
+  login: (password: string) =>
+    request<{ token: string }>('/login', { method: 'POST', body: JSON.stringify({ password }) }),
   getCategories: () => request<Category[]>('/categories'),
   createCategory: (input: CategoryInput) =>
     request<Category>('/categories', { method: 'POST', body: JSON.stringify(input) }),

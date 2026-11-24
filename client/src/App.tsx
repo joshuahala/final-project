@@ -1,5 +1,7 @@
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthGate } from '@/components/AuthGate'
+import { UnauthorizedError } from '@/lib/api'
 import { BarChart3, CalendarDays, History } from 'lucide-react'
 import { SettingsMenu } from '@/components/SettingsMenu'
 import { Toaster } from '@/components/ui/sonner'
@@ -7,8 +9,23 @@ import { cn } from '@/lib/utils'
 import Today from '@/pages/Today'
 import ComingSoon from '@/pages/ComingSoon'
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+// If any request says we're signed out (e.g. the token expired), re-check the session
+// so the login screen appears.
+function handleError(error: unknown) {
+  if (error instanceof UnauthorizedError) {
+    queryClient.invalidateQueries({ queryKey: ['session'] })
+  }
+}
+
+const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: handleError }),
+  mutationCache: new MutationCache({ onError: handleError }),
+  defaultOptions: {
+    queries: {
+      retry: (failureCount, error) => !(error instanceof UnauthorizedError) && failureCount < 1,
+      refetchOnWindowFocus: false,
+    },
+  },
 })
 
 const tabs = [
@@ -45,6 +62,7 @@ function Nav({ className, mobile }: { className?: string; mobile?: boolean }) {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <AuthGate>
       <BrowserRouter>
         <div className="min-h-screen bg-background text-foreground">
           <header className="border-b">
@@ -69,6 +87,7 @@ export default function App() {
         </div>
         <Toaster />
       </BrowserRouter>
+      </AuthGate>
     </QueryClientProvider>
   )
 }

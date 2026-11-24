@@ -1,14 +1,35 @@
+import fs from "node:fs";
+import path from "node:path";
 import express from "express";
 import cors from "cors";
 import { z } from "zod";
 import { supabase } from "./supabase.js";
+import { assertAuthConfig, authEnabled, login, requireAuth } from "./auth.js";
+
+assertAuthConfig();
+
+const isProd = process.env.NODE_ENV === "production";
 
 const app = express();
-app.use(cors());
+app.set("trust proxy", 1); // behind the AWS load balancer, so req.ip is the real client
+// In production the React app is served by this server (same origin), so CORS isn't needed.
+if (!isProd) app.use(cors());
 app.use(express.json());
 
-app.get("/health", (_req, res) => {
+// All API routes live under /api.
+const api = express.Router();
+
+// Public routes
+api.get("/health", (_req, res) => {
   res.json({ ok: true });
+});
+api.post("/login", login);
+
+// Everything below requires a valid login token.
+api.use(requireAuth);
+
+api.get("/session", (_req, res) => {
+  res.json({ ok: true, authRequired: authEnabled() });
 });
 
 const CATEGORY_COLORS = [
@@ -30,7 +51,7 @@ function isPgError(error: { code?: string }, code: string): boolean {
   return error.code === code;
 }
 
-app.get("/categories", async (_req, res) => {
+api.get("/categories", async (_req, res) => {
   const { data, error } = await supabase
     .from("category")
     .select("id, description, color")
@@ -39,7 +60,7 @@ app.get("/categories", async (_req, res) => {
   res.json(data);
 });
 
-app.post("/categories", async (req, res) => {
+api.post("/categories", async (req, res) => {
   const parsed = categorySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
 
@@ -55,7 +76,7 @@ app.post("/categories", async (req, res) => {
   res.status(201).json(data);
 });
 
-app.put("/categories/:id", async (req, res) => {
+api.put("/categories/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
 
@@ -76,7 +97,7 @@ app.put("/categories/:id", async (req, res) => {
   res.json(data);
 });
 
-app.delete("/categories/:id", async (req, res) => {
+api.delete("/categories/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
 
@@ -91,7 +112,7 @@ app.delete("/categories/:id", async (req, res) => {
 });
 
 // Optional filters: ?from=<ISO>&to=<ISO> on start_time
-app.get("/events", async (req, res) => {
+api.get("/events", async (req, res) => {
   let query = supabase
     .from("event")
     .select("id, description, start_time, end_time, duration, category_id")
@@ -125,7 +146,7 @@ function withDuration(e: z.infer<typeof newEventSchema>) {
   return { ...e, duration };
 }
 
-app.post("/events", async (req, res) => {
+api.post("/events", async (req, res) => {
   const parsed = newEventSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: validationMessage(parsed.error) });
@@ -140,7 +161,7 @@ app.post("/events", async (req, res) => {
   res.status(201).json(data);
 });
 
-app.put("/events/:id", async (req, res) => {
+api.put("/events/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
 
@@ -160,7 +181,7 @@ app.put("/events/:id", async (req, res) => {
   res.json(data);
 });
 
-app.delete("/events/:id", async (req, res) => {
+api.delete("/events/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
 
@@ -168,6 +189,22 @@ app.delete("/events/:id", async (req, res) => {
   if (error) return res.status(500).json({ error: error.message });
   res.status(204).end();
 });
+
+api.use((_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
+app.use("/api", api);
+
+// Serve the built React app (client/dist) when it exists, with SPA fallback to index.html.
+const clientDist = path.resolve(__dirname, "../../client/dist");
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  app.use((req, res, next) => {
+    if (req.method !== "GET") return next();
+    res.sendFile(path.join(clientDist, "index.html"));
+  });
+}
 
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, () => {
