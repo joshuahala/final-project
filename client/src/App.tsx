@@ -11,15 +11,22 @@ import ComingSoon from '@/pages/ComingSoon'
 
 // If any request says we're signed out (e.g. the token expired), re-check the session
 // so the login screen appears.
-function handleError(error: unknown) {
+function recheckSession(error: unknown) {
   if (error instanceof UnauthorizedError) {
     queryClient.invalidateQueries({ queryKey: ['session'] })
   }
 }
 
 const queryClient: QueryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: handleError }),
-  mutationCache: new MutationCache({ onError: handleError }),
+  queryCache: new QueryCache({
+    onError: (error, query) => {
+      // The session check itself failing with 401 just means "show the login form".
+      // Re-checking it here would retry forever.
+      if (query.queryKey[0] === 'session') return
+      recheckSession(error)
+    },
+  }),
+  mutationCache: new MutationCache({ onError: recheckSession }),
   defaultOptions: {
     queries: {
       retry: (failureCount, error) => !(error instanceof UnauthorizedError) && failureCount < 1,
