@@ -1,0 +1,212 @@
+import fs from "node:fs";
+import path from "node:path";
+import express from "express";
+import cors from "cors";
+import { z } from "zod";
+import { supabase } from "./supabase.js";
+import { assertAuthConfig, authEnabled, login, requireAuth } from "./auth.js";
+
+assertAuthConfig();
+
+const isProd = process.env.NODE_ENV === "production";
+
+const app = express();
+app.set("trust proxy", 1); // behind the AWS load balancer, so req.ip is the real client
+// In production the React app is served by this server (same origin), so CORS isn't needed.
+if (!isProd) app.use(cors());
+app.use(express.json());
+
+// All API routes live under /api.
+const api = express.Router();
+
+// Public routes
+api.get("/health", (_req, res) => {
+  res.json({ ok: true });
+});
+api.post("/login", login);
+
+// Everything below requires a valid login token.
+api.use(requireAuth);
+
+api.get("/session", (_req, res) => {
+  res.json({ ok: true, authRequired: authEnabled() });
+});
+
+const CATEGORY_COLORS = [
+  "purple", "blue", "orange", "gray", "yellow", "green",
+  "teal", "indigo", "pink", "red", "slate",
+] as const;
+
+const categorySchema = z.object({
+  description: z.string().trim().min(1, "Name is required").max(40, "Name is too long"),
+  color: z.enum(CATEGORY_COLORS),
+});
+
+function validationMessage(error: z.ZodError): string {
+  return error.issues.map((i) => i.message).join("; ");
+}
+
+// Postgres error codes: 23505 = unique violation, 23503 = foreign key violation
+function isPgError(error: { code?: string }, code: string): boolean {
+  return error.code === code;
+}
+
+api.get("/categories", async (_req, res) => {
+  const { data, error } = await supabase
+    .from("category")
+    .select("id, description, color")
+    .order("id");
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
+
+api.post("/categories", async (req, res) => {
+  const parsed = categorySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+
+  const { data, error } = await supabase
+    .from("category")
+    .insert(parsed.data)
+    .select("id, description, color")
+    .single();
+  if (error) {
+    if (isPgError(error, "23505")) return res.status(409).json({ error: "A category with that name already exists" });
+    return res.status(500).json({ error: error.message });
+  }
+  res.status(201).json(data);
+});
+
+api.put("/categories/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const parsed = categorySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+
+  const { data, error } = await supabase
+    .from("category")
+    .update(parsed.data)
+    .eq("id", id)
+    .select("id, description, color")
+    .maybeSingle();
+  if (error) {
+    if (isPgError(error, "23505")) return res.status(409).json({ error: "A category with that name already exists" });
+    return res.status(500).json({ error: error.message });
+  }
+  if (!data) return res.status(404).json({ error: "Category not found" });
+  res.json(data);
+});
+
+api.delete("/categories/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const { error } = await supabase.from("category").delete().eq("id", id);
+  if (error) {
+    if (isPgError(error, "23503")) {
+      return res.status(409).json({ error: "This category has events. Delete or move them first." });
+    }
+    return res.status(500).json({ error: error.message });
+  }
+  res.status(204).end();
+});
+
+// Optional filters: ?from=<ISO>&to=<ISO> on start_time
+api.get("/events", async (req, res) => {
+  let query = supabase
+    .from("event")
+    .select("id, description, start_time, end_time, duration, category_id")
+    .order("start_time", { ascending: false });
+
+  if (typeof req.query.from === "string") query = query.gte("start_time", req.query.from);
+  if (typeof req.query.to === "string") query = query.lt("start_time", req.query.to);
+
+  const { data, error } = await query;
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
+
+// Times must be ISO strings with an offset, e.g. 2026-11-23T20:00:00-07:00
+const newEventSchema = z
+  .object({
+    description: z.string().trim().min(1),
+    start_time: z.string().datetime({ offset: true }),
+    end_time: z.string().datetime({ offset: true }),
+    category_id: z.number().int().positive(),
+  })
+  .refine((e) => new Date(e.end_time) > new Date(e.start_time), {
+    message: "end_time must be after start_time",
+    path: ["end_time"],
+  });
+
+function withDuration(e: z.infer<typeof newEventSchema>) {
+  const duration = Math.round(
+    (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 60000
+  );
+  return { ...e, duration };
+}
+
+api.post("/events", async (req, res) => {
+  const parsed = newEventSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: validationMessage(parsed.error) });
+  }
+
+  const { data, error } = await supabase
+    .from("event")
+    .insert(withDuration(parsed.data))
+    .select()
+    .single();
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(201).json(data);
+});
+
+api.put("/events/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const parsed = newEventSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: validationMessage(parsed.error) });
+  }
+
+  const { data, error } = await supabase
+    .from("event")
+    .update(withDuration(parsed.data))
+    .eq("id", id)
+    .select()
+    .maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: "Event not found" });
+  res.json(data);
+});
+
+api.delete("/events/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const { error } = await supabase.from("event").delete().eq("id", id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(204).end();
+});
+
+api.use((_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
+app.use("/api", api);
+
+// Serve the built React app (client/dist) when it exists, with SPA fallback to index.html.
+const clientDist = path.resolve(__dirname, "../../client/dist");
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  app.use((req, res, next) => {
+    if (req.method !== "GET") return next();
+    res.sendFile(path.join(clientDist, "index.html"));
+  });
+}
+
+const port = Number(process.env.PORT ?? 3000);
+app.listen(port, () => {
+  console.log(`Server listening on http://localhost:${port}`);
+});

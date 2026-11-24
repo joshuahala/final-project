@@ -1,0 +1,41 @@
+name: CI
+
+# Checks every pull request builds. Deploys happen in deploy.yml, only from main.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+            deploy/package-lock.json
+
+      - name: Client (typecheck and build)
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+
+      - name: Server (typecheck and build)
+        working-directory: server
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Lambda package
+        run: |
+          npm ci --prefix deploy
+          node deploy/package-lambda.mjs

@@ -1,0 +1,78 @@
+name: Deploy
+
+# Builds the app and updates the time-tracker Lambda function whenever main changes.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Needed for GitHub to get a short-lived AWS credential through OIDC (no stored AWS keys).
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-west-2
+  FUNCTION_NAME: time-tracker
+  # Not secrets: an IAM role ARN and a public URL.
+  DEPLOY_ROLE_ARN: arn:aws:iam::471112840296:role/time-tracker-github-deploy
+  APP_URL: https://aphkshmtmgvaqe7djrkftcv4wy0wbkdl.lambda-url.us-west-2.on.aws
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+            deploy/package-lock.json
+
+      - name: Build client
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build server
+        working-directory: server
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Package for Lambda
+        run: |
+          npm ci --prefix deploy
+          node deploy/package-lambda.mjs
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update Lambda code
+        run: |
+          aws lambda update-function-code \
+            --function-name "$FUNCTION_NAME" \
+            --zip-file fileb://deploy/lambda.zip \
+            --query "[FunctionName,LastUpdateStatus]" --output text
+          aws lambda wait function-updated --function-name "$FUNCTION_NAME"
+
+      - name: Smoke test
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS "$APP_URL/api/health"; then echo; exit 0; fi
+            echo "Attempt $i failed, retrying..."; sleep 5
+          done
+          echo "Health check failed" >&2
+          exit 1
