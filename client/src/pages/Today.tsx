@@ -95,7 +95,7 @@ export default function Today() {
         <ul className="divide-y rounded-lg border">
           {events.map((e) => {
             const category = categoryById.get(e.category_id)
-            const style = categoryStyle(category?.description)
+            const style = categoryStyle(category?.color)
             return (
               <li key={e.id}>
                 <button
@@ -151,12 +151,13 @@ function DaySummary({
       </p>
       <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
         {[...byCategory.entries()].map(([id, minutes]) => {
-          const description = categoryById.get(id)?.description
+          const category = categoryById.get(id)
+          const color = category?.color
           return (
             <div
               key={id}
-              title={`${description ?? 'Unknown'}: ${formatDuration(minutes)}`}
-              className={categoryStyle(description).dot}
+              title={`${category?.description ?? 'Unknown'}: ${formatDuration(minutes)}`}
+              className={categoryStyle(color).dot}
               style={{ width: `${(minutes / totalMinutes) * 100}%` }}
             />
           )

@@ -11,13 +11,83 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+const CATEGORY_COLORS = [
+  "purple", "blue", "orange", "gray", "yellow", "green",
+  "teal", "indigo", "pink", "red", "slate",
+] as const;
+
+const categorySchema = z.object({
+  description: z.string().trim().min(1, "Name is required").max(40, "Name is too long"),
+  color: z.enum(CATEGORY_COLORS),
+});
+
+function validationMessage(error: z.ZodError): string {
+  return error.issues.map((i) => i.message).join("; ");
+}
+
+// Postgres error codes: 23505 = unique violation, 23503 = foreign key violation
+function isPgError(error: { code?: string }, code: string): boolean {
+  return error.code === code;
+}
+
 app.get("/categories", async (_req, res) => {
   const { data, error } = await supabase
     .from("category")
-    .select("id, description")
+    .select("id, description, color")
     .order("id");
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);
+});
+
+app.post("/categories", async (req, res) => {
+  const parsed = categorySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+
+  const { data, error } = await supabase
+    .from("category")
+    .insert(parsed.data)
+    .select("id, description, color")
+    .single();
+  if (error) {
+    if (isPgError(error, "23505")) return res.status(409).json({ error: "A category with that name already exists" });
+    return res.status(500).json({ error: error.message });
+  }
+  res.status(201).json(data);
+});
+
+app.put("/categories/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const parsed = categorySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+
+  const { data, error } = await supabase
+    .from("category")
+    .update(parsed.data)
+    .eq("id", id)
+    .select("id, description, color")
+    .maybeSingle();
+  if (error) {
+    if (isPgError(error, "23505")) return res.status(409).json({ error: "A category with that name already exists" });
+    return res.status(500).json({ error: error.message });
+  }
+  if (!data) return res.status(404).json({ error: "Category not found" });
+  res.json(data);
+});
+
+app.delete("/categories/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const { error } = await supabase.from("category").delete().eq("id", id);
+  if (error) {
+    if (isPgError(error, "23503")) {
+      return res.status(409).json({ error: "This category has events. Delete or move them first." });
+    }
+    return res.status(500).json({ error: error.message });
+  }
+  res.status(204).end();
 });
 
 // Optional filters: ?from=<ISO>&to=<ISO> on start_time
@@ -53,10 +123,6 @@ function withDuration(e: z.infer<typeof newEventSchema>) {
     (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 60000
   );
   return { ...e, duration };
-}
-
-function validationMessage(error: z.ZodError): string {
-  return error.issues.map((i) => i.message).join("; ");
 }
 
 app.post("/events", async (req, res) => {

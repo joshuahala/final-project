@@ -2,7 +2,8 @@
 
 create table if not exists category (
   id          bigint generated always as identity primary key,
-  description text not null unique
+  description text not null unique,
+  color       text not null default 'slate'  -- palette name used by the UI
 );
 
 create table if not exists event (
@@ -21,13 +22,13 @@ create index if not exists event_start_time_idx on event (start_time);
 create index if not exists event_category_id_idx on event (category_id);
 
 -- Seed categories
-insert into category (description) values
-  ('Spiritual'),
-  ('Academic'),
-  ('Hobbies'),
-  ('Work'),
-  ('Recreation'),
-  ('Fitness')
+insert into category (description, color) values
+  ('Spiritual', 'purple'),
+  ('Academic', 'blue'),
+  ('Hobbies', 'orange'),
+  ('Work', 'gray'),
+  ('Recreation', 'yellow'),
+  ('Fitness', 'green')
 on conflict (description) do nothing;
 
 -- The Express server uses the service_role key, which bypasses RLS.

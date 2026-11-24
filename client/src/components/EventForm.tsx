@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { addMinutes } from 'date-fns'
 import { toast } from 'sonner'
+import { CategoriesDialog } from '@/components/CategoriesDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -52,6 +53,7 @@ function FormBody({ onOpenChange, categories, event, defaultStart }: Props) {
   const [start, setStart] = useState(toTimeInput(initialStart))
   const [end, setEnd] = useState(toTimeInput(initialEnd))
   const [error, setError] = useState<string | null>(null)
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
 
   const startDate = fromInputs(date, start)
   const endDate = fromInputs(date, end)
@@ -92,7 +94,9 @@ function FormBody({ onOpenChange, categories, event, defaultStart }: Props) {
     e.preventDefault()
     setError(null)
     if (!description.trim()) return setError('Please describe what you did.')
-    if (categoryId === null) return setError('Please choose a category.')
+    if (categoryId === null || !categories.some((c) => c.id === categoryId)) {
+      return setError('Please choose a category.')
+    }
     if (!validTimes) return setError('Please enter a valid date and times.')
     if (duration <= 0) return setError('End time must be after start time.')
     save.mutate()
@@ -106,6 +110,7 @@ function FormBody({ onOpenChange, categories, event, defaultStart }: Props) {
   const busy = save.isPending || remove.isPending
 
   return (
+    <>
     <form onSubmit={submit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>{event ? 'Edit event' : 'Add event'}</DialogTitle>
@@ -123,10 +128,15 @@ function FormBody({ onOpenChange, categories, event, defaultStart }: Props) {
       </div>
 
       <div className="grid gap-1.5">
-        <Label>Category</Label>
+        <div className="flex items-center justify-between">
+          <Label>Category</Label>
+          <Button type="button" variant="link" size="xs" onClick={() => setCategoriesOpen(true)}>
+            Manage categories
+          </Button>
+        </div>
         <div className="flex flex-wrap gap-2">
           {categories.map((c) => {
-            const style = categoryStyle(c.description)
+            const style = categoryStyle(c.color)
             const selected = categoryId === c.id
             return (
               <button
@@ -203,5 +213,8 @@ function FormBody({ onOpenChange, categories, event, defaultStart }: Props) {
         </Button>
       </DialogFooter>
     </form>
+    {/* Nested dialog: stays on top of this one and keeps the form's state. */}
+    <CategoriesDialog open={categoriesOpen} onOpenChange={setCategoriesOpen} />
+    </>
   )
 }

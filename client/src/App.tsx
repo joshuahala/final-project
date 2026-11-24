@@ -1,6 +1,7 @@
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BarChart3, CalendarDays, History } from 'lucide-react'
+import { SettingsMenu } from '@/components/SettingsMenu'
 import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import Today from '@/pages/Today'
@@ -49,7 +50,10 @@ export default function App() {
           <header className="border-b">
             <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
               <span className="font-semibold">Time Tracker</span>
-              <Nav className="hidden gap-1 sm:flex" />
+              <div className="flex items-center gap-1">
+                <Nav className="hidden gap-1 sm:flex" />
+                <SettingsMenu />
+              </div>
             </div>
           </header>
 

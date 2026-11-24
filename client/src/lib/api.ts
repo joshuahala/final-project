@@ -1,6 +1,12 @@
 export type Category = {
   id: number
   description: string
+  color: string // palette name, see lib/categories.ts
+}
+
+export type CategoryInput = {
+  description: string
+  color: string
 }
 
 export type TimeEvent = {
@@ -43,6 +49,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   getCategories: () => request<Category[]>('/categories'),
+  createCategory: (input: CategoryInput) =>
+    request<Category>('/categories', { method: 'POST', body: JSON.stringify(input) }),
+  updateCategory: (id: number, input: CategoryInput) =>
+    request<Category>(`/categories/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  deleteCategory: (id: number) => request<void>(`/categories/${id}`, { method: 'DELETE' }),
   getEvents: (from: string, to: string) =>
     request<TimeEvent[]>(
       `/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
