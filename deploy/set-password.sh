@@ -25,6 +25,14 @@ aws lambda get-function-configuration --region "$REGION" --function-name "$FUNCT
         process.stdout.write(JSON.stringify({Variables:v}));
       })" > "$TMP"
 
+# On Windows (Git Bash) the AWS CLI is a native program and can't read /tmp paths,
+# so convert the temp file path to a Windows-style path (C:/Users/...).
+if command -v cygpath >/dev/null 2>&1; then
+  TMP_ARG=$(cygpath -m "$TMP")
+else
+  TMP_ARG=$TMP
+fi
+
 aws lambda update-function-configuration --region "$REGION" --function-name "$FUNCTION" \
-  --environment "file://$TMP" --query "LastUpdateStatus" --output text
+  --environment "file://$TMP_ARG" --query "LastUpdateStatus" --output text
 echo "Done. The new password applies once the update finishes."
