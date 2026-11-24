@@ -48,23 +48,59 @@ const newEventSchema = z
     path: ["end_time"],
   });
 
-app.post("/events", async (req, res) => {
-  const parsed = newEventSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
-  }
-  const e = parsed.data;
+function withDuration(e: z.infer<typeof newEventSchema>) {
   const duration = Math.round(
     (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 60000
   );
+  return { ...e, duration };
+}
+
+function validationMessage(error: z.ZodError): string {
+  return error.issues.map((i) => i.message).join("; ");
+}
+
+app.post("/events", async (req, res) => {
+  const parsed = newEventSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: validationMessage(parsed.error) });
+  }
 
   const { data, error } = await supabase
     .from("event")
-    .insert({ ...e, duration })
+    .insert(withDuration(parsed.data))
     .select()
     .single();
   if (error) return res.status(500).json({ error: error.message });
   res.status(201).json(data);
+});
+
+app.put("/events/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const parsed = newEventSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: validationMessage(parsed.error) });
+  }
+
+  const { data, error } = await supabase
+    .from("event")
+    .update(withDuration(parsed.data))
+    .eq("id", id)
+    .select()
+    .maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: "Event not found" });
+  res.json(data);
+});
+
+app.delete("/events/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const { error } = await supabase.from("event").delete().eq("id", id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(204).end();
 });
 
 const port = Number(process.env.PORT ?? 3000);

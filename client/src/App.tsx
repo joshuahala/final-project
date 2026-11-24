@@ -1,0 +1,70 @@
+import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BarChart3, CalendarDays, History } from 'lucide-react'
+import { Toaster } from '@/components/ui/sonner'
+import { cn } from '@/lib/utils'
+import Today from '@/pages/Today'
+import ComingSoon from '@/pages/ComingSoon'
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+})
+
+const tabs = [
+  { to: '/', label: 'Today', icon: CalendarDays },
+  { to: '/history', label: 'History', icon: History },
+  { to: '/reports', label: 'Reports', icon: BarChart3 },
+]
+
+function Nav({ className, mobile }: { className?: string; mobile?: boolean }) {
+  return (
+    <nav className={className}>
+      {tabs.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={to === '/'}
+          className={({ isActive }) =>
+            cn(
+              'flex items-center gap-1.5 rounded-lg text-sm transition',
+              mobile ? 'flex-1 flex-col py-2 text-xs' : 'px-3 py-1.5',
+              isActive ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
+              isActive && !mobile && 'bg-muted',
+            )
+          }
+        >
+          <Icon className="size-4" />
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <div className="min-h-screen bg-background text-foreground">
+          <header className="border-b">
+            <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
+              <span className="font-semibold">Time Tracker</span>
+              <Nav className="hidden gap-1 sm:flex" />
+            </div>
+          </header>
+
+          <main className="mx-auto max-w-3xl px-4 py-6 pb-24 sm:pb-6">
+            <Routes>
+              <Route path="/" element={<Today />} />
+              <Route path="/history" element={<ComingSoon title="History" />} />
+              <Route path="/reports" element={<ComingSoon title="Reports" />} />
+            </Routes>
+          </main>
+
+          <Nav mobile className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background sm:hidden" />
+        </div>
+        <Toaster />
+      </BrowserRouter>
+    </QueryClientProvider>
+  )
+}
