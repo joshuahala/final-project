@@ -1,4 +1,4 @@
-# Time Tracker
+# Timefulness
 
 A web app for logging daily activities, seeing where my time goes, and reflecting on it.
 

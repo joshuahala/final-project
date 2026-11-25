@@ -1,0 +1,57 @@
+import { categoryStyle } from '@/lib/categories'
+import { useDayData } from '@/lib/useDayData'
+import { formatDuration } from '@/lib/time'
+import { cn } from '@/lib/utils'
+
+/** One row per category for the day: label, time, percent, and a bar showing its share. */
+export function CategoryBreakdown({ day, className }: { day: Date; className?: string }) {
+  const { categoryById, events, totalMinutes, eventsQuery } = useDayData(day)
+
+  const byCategory = new Map<number, number>()
+  for (const e of events) byCategory.set(e.category_id, (byCategory.get(e.category_id) ?? 0) + e.duration)
+  // Biggest first.
+  const rows = [...byCategory.entries()].sort((a, b) => b[1] - a[1])
+
+  return (
+    <div className={cn('flex flex-col gap-3', className)}>
+      <div>
+        <h2 className="text-sm font-medium">By category</h2>
+        {totalMinutes > 0 && (
+          <p className="text-sm text-muted-foreground">Total logged: {formatDuration(totalMinutes)}</p>
+        )}
+      </div>
+
+      {eventsQuery.isPending ? (
+        <p className="text-sm text-muted-foreground">Loading...</p>
+      ) : eventsQuery.isError ? (
+        <p className="text-sm text-muted-foreground">Unavailable</p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing logged for this day.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {rows.map(([id, minutes]) => {
+            const category = categoryById.get(id)
+            const style = categoryStyle(category?.color)
+            const percent = Math.round((minutes / totalMinutes) * 100)
+            return (
+              <li key={id} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className={cn('size-2.5 shrink-0 rounded-full', style.dot)} />
+                    <span className="truncate">{category?.description ?? 'Unknown'}</span>
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {formatDuration(minutes)} · {percent}%
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className={cn('h-full rounded-full', style.dot)} style={{ width: `${percent}%` }} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}

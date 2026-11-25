@@ -1,4 +1,4 @@
--- Time Tracker schema (run in the Supabase SQL Editor)
+-- Timefulness schema (run in the Supabase SQL Editor)
 
 create table if not exists category (
   id          bigint generated always as identity primary key,

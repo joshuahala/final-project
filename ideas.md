@@ -16,3 +16,5 @@
 - Mood or energy ratings on each day. To track trends and spot patterns.
 - Time of day heatmap: when I work hardest, when I slack.
 - UI for recording activities and viewing them.
+
+- Have a page for each recorded activity. It will show streaks, total time spent, favorite day of week, favorite time of day. It will automatically search for events with similar names and suggest that you pick one to standardize.

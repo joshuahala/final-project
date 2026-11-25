@@ -7,6 +7,7 @@ import { SettingsMenu } from '@/components/SettingsMenu'
 import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import Today from '@/pages/Today'
+import HistoryPage from '@/pages/History'
 import ComingSoon from '@/pages/ComingSoon'
 
 // If any request says we're signed out (e.g. the token expired), re-check the session
@@ -74,7 +75,7 @@ export default function App() {
         <div className="min-h-screen bg-background text-foreground">
           <header className="border-b">
             <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-              <span className="font-semibold">Time Tracker</span>
+              <span className="font-semibold">Timefulness</span>
               <div className="flex items-center gap-1">
                 <Nav className="hidden gap-1 sm:flex" />
                 <SettingsMenu />
@@ -85,7 +86,7 @@ export default function App() {
           <main className="mx-auto max-w-3xl px-4 py-6 pb-24 sm:pb-6">
             <Routes>
               <Route path="/" element={<Today />} />
-              <Route path="/history" element={<ComingSoon title="History" />} />
+              <Route path="/history" element={<HistoryPage />} />
               <Route path="/reports" element={<ComingSoon title="Reports" />} />
             </Routes>
           </main>

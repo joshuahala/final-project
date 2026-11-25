@@ -55,7 +55,7 @@ function Login() {
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
       <form onSubmit={submit} className="grid w-full max-w-sm gap-4 rounded-xl border p-6">
-        <h1 className="text-lg font-semibold">Time Tracker</h1>
+        <h1 className="text-lg font-semibold">Timefulness</h1>
         <div className="grid gap-1.5">
           <Label htmlFor="password">Password</Label>
           <Input

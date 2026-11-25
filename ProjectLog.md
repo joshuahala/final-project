@@ -1,7 +1,9 @@
 # Project Log
 
-| Date      | What                          | Hours |
-| --------- | ----------------------------- | ----- |
-| 11/17/26  | Created Repo and brainstormed | 1     |
-| 11/19/26  | More design planning          | 1     |
-| **Total** |                               | 2     |
+| Date      | What                                       | Hours |
+| --------- | ------------------------------------------ | ----- |
+| 11/17/26  | Created Repo and brainstormed              | 1     |
+| 11/19/26  | More design planning                       | 1     |
+| 11/23/26  | Built Supabase DB, React app, Deployed AWS | 3     |
+| 11/24/26  | Work on history page and domain name       | 1     |
+| **Total** |                                            | 6     |

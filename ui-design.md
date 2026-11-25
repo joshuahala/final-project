@@ -29,7 +29,7 @@ The default screen. It shows what I've logged today and makes it easy to add mor
 
 ```
 +--------------------------------------------------+
-|  Time Tracker        [Today] [History] [Reports] |
+|  Timefulness         [Today] [History] [Reports] |
 +--------------------------------------------------+
 |  Mon, Nov 23                      < Today >      |
 |                                                  |
