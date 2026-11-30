@@ -6,4 +6,5 @@
 | 11/19/26  | More design planning                       | 1     |
 | 11/23/26  | Built Supabase DB, React app, Deployed AWS | 3     |
 | 11/24/26  | Work on history page and domain name       | 1     |
-| **Total** |                                            | 6     |
+| 11/24/26  | Hook up custom domain to lambda origin     | 1     |
+| **Total** |                                            | 7     |

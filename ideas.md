@@ -18,3 +18,5 @@
 - UI for recording activities and viewing them.
 
 - Have a page for each recorded activity. It will show streaks, total time spent, favorite day of week, favorite time of day. It will automatically search for events with similar names and suggest that you pick one to standardize.
+
+- Reports page: Event Summary, Top activities,
