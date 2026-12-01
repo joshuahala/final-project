@@ -7,4 +7,5 @@
 | 11/23/26  | Built Supabase DB, React app, Deployed AWS | 3     |
 | 11/24/26  | Work on history page and domain name       | 1     |
 | 11/24/26  | Hook up custom domain to lambda origin     | 1     |
-| **Total** |                                            | 7     |
+| 11/24/26  | Add events summary and radar chart pages   | 0.5   |
+| **Total** |                                            | 7.5   |
