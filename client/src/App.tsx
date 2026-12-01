@@ -8,7 +8,9 @@ import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import Today from '@/pages/Today'
 import HistoryPage from '@/pages/History'
-import ComingSoon from '@/pages/ComingSoon'
+import Reports from '@/pages/Reports'
+import EventNames from '@/pages/EventNames'
+import EventSummary from '@/pages/EventSummary'
 
 // If any request says we're signed out (e.g. the token expired), re-check the session
 // so the login screen appears.
@@ -87,7 +89,9 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Today />} />
               <Route path="/history" element={<HistoryPage />} />
-              <Route path="/reports" element={<ComingSoon title="Reports" />} />
+              <Route path="/reports" element={<Reports />} />
+              <Route path="/reports/events" element={<EventNames />} />
+              <Route path="/reports/events/:name" element={<EventSummary />} />
             </Routes>
           </main>
 
