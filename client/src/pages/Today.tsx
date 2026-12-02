@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { addDays, format, isToday, startOfDay } from 'date-fns'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AiLogDialog } from '@/components/AiLogDialog'
+import { useDayData } from '@/lib/useDayData'
 import { DayView } from '@/components/DayView'
 
 export default function Today() {
   const [day, setDay] = useState(() => startOfDay(new Date()))
+  const [aiOpen, setAiOpen] = useState(false)
+  const { categories } = useDayData(day)
 
   return (
     <div className="space-y-6">
@@ -27,7 +31,12 @@ export default function Today() {
         </div>
       </div>
 
+      <Button variant="outline" onClick={() => setAiOpen(true)} disabled={categories.length === 0} className="w-full sm:w-auto">
+        <Sparkles /> Log with AI
+      </Button>
+
       <DayView day={day} />
+      <AiLogDialog open={aiOpen} onOpenChange={setAiOpen} categories={categories} />
     </div>
   )
 }

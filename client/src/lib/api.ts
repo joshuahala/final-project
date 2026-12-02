@@ -16,6 +16,16 @@ export type TimeEvent = {
   end_time: string
   duration: number // minutes
   category_id: number
+  source: 'manual' | 'ai'
+}
+
+/** One suggested event from the AI. Times are the user's local date and HH:mm. */
+export type EventProposal = {
+  description: string
+  date: string // yyyy-MM-dd
+  start: string // HH:mm
+  end: string // HH:mm
+  category_id: number
 }
 
 export type EventInput = {
@@ -84,5 +94,12 @@ export const api = {
     request<TimeEvent>('/events', { method: 'POST', body: JSON.stringify(input) }),
   updateEvent: (id: number, input: EventInput) =>
     request<TimeEvent>(`/events/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  parseDayText: (input: { text: string; today: string; time: string; timezone: string }) =>
+    request<{ events: EventProposal[]; notes: string }>('/ai/parse', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  createAiEvents: (events: EventInput[]) =>
+    request<TimeEvent[]>('/ai/events', { method: 'POST', body: JSON.stringify({ events }) }),
   deleteEvent: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
 }

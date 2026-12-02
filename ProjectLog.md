@@ -8,4 +8,5 @@
 | 11/24/26  | Work on history page and domain name       | 1     |
 | 11/24/26  | Hook up custom domain to lambda origin     | 1     |
 | 11/24/26  | Add events summary and radar chart pages   | 0.5   |
-| **Total** |                                            | 7.5   |
+| 11/24/26  | Add AI logging tool                        | 0.5   |
+| **Total** |                                            | 8     |

@@ -13,6 +13,11 @@ const RANGES = [
   { label: 'All time', days: 0 },
 ]
 
+// Every minute in a weighted category counts this many times on the radar (default 1).
+const CATEGORY_WEIGHTS: Record<string, number> = {
+  Spiritual: 2,
+}
+
 const SIZE = 360
 const CENTER = SIZE / 2
 const RADIUS = 110
@@ -36,9 +41,18 @@ export default function BalanceRadar() {
     minutesBy.set(e.category_id, (minutesBy.get(e.category_id) ?? 0) + e.duration)
   }
   const total = [...minutesBy.values()].reduce((a, b) => a + b, 0)
+  // Weighted minutes drive the radar shape only; the list below shows real time.
+  const weighted = (c: { id: number; description: string }) =>
+    (minutesBy.get(c.id) ?? 0) * (CATEGORY_WEIGHTS[c.description] ?? 1)
+  const weightedTotal = categories.reduce((sum, c) => sum + weighted(c), 0)
   const rows = categories.map((c) => {
     const minutes = minutesBy.get(c.id) ?? 0
-    return { category: c, minutes, share: total ? minutes / total : 0 }
+    return {
+      category: c,
+      minutes,
+      realShare: total ? minutes / total : 0,
+      share: weightedTotal ? weighted(c) / weightedTotal : 0,
+    }
   })
   // Scale the chart so the biggest category reaches the outer ring (at least 25%)
   const maxShare = Math.max(0.25, ...rows.map((r) => r.share))
@@ -120,7 +134,8 @@ export default function BalanceRadar() {
               })}
             </svg>
             <p className="pb-2 text-center text-xs text-muted-foreground">
-              Outer ring = {Math.round(maxShare * 100)}% of your time
+              Outer ring = {Math.round(maxShare * 100)}% of your weighted time
+              {Object.entries(CATEGORY_WEIGHTS).map(([name, w]) => ` · ${name} counts ${w}×`)}
             </p>
           </div>
 
@@ -134,7 +149,7 @@ export default function BalanceRadar() {
                     {r.category.description}
                   </span>
                   <span className="text-muted-foreground">
-                    {formatDuration(r.minutes)} · {Math.round(r.share * 100)}%
+                    {formatDuration(r.minutes)} · {Math.round(r.realShare * 100)}%
                   </span>
                 </li>
               ))}

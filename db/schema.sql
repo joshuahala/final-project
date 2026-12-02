@@ -18,6 +18,12 @@ create table if not exists event (
     check (duration = round(extract(epoch from (end_time - start_time)) / 60))
 );
 
+-- Who created the row: typed in by hand, or approved from an AI suggestion.
+-- (Added later. For an existing database, running this statement is enough.)
+alter table event add column if not exists source text not null default 'manual';
+alter table event drop constraint if exists event_source_check;
+alter table event add constraint event_source_check check (source in ('manual', 'ai'));
+
 create index if not exists event_start_time_idx on event (start_time);
 create index if not exists event_category_id_idx on event (category_id);
 

@@ -4,6 +4,7 @@ import express from "express";
 import cors from "cors";
 import { z } from "zod";
 import { supabase } from "./supabase.js";
+import { parseDayText } from "./ai.js";
 import { assertAuthConfig, authEnabled, login, requireAuth } from "./auth.js";
 
 assertAuthConfig();
@@ -115,7 +116,7 @@ api.delete("/categories/:id", async (req, res) => {
 api.get("/events", async (req, res) => {
   let query = supabase
     .from("event")
-    .select("id, description, start_time, end_time, duration, category_id")
+    .select("id, description, start_time, end_time, duration, category_id, source")
     .order("start_time", { ascending: false });
 
   if (typeof req.query.from === "string") query = query.gte("start_time", req.query.from);
@@ -157,6 +158,20 @@ api.post("/events", async (req, res) => {
     .insert(withDuration(parsed.data))
     .select()
     .single();
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(201).json(data);
+});
+
+// AI logging: step 1 turns text into proposed events (nothing is saved),
+// step 2 saves the ones the user approved, tagged source = 'ai'.
+api.post("/ai/parse", parseDayText);
+
+api.post("/ai/events", async (req, res) => {
+  const parsed = z.object({ events: z.array(newEventSchema).min(1).max(50) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+
+  const rows = parsed.data.events.map((e) => ({ ...withDuration(e), source: "ai" }));
+  const { data, error } = await supabase.from("event").insert(rows).select();
   if (error) return res.status(500).json({ error: error.message });
   res.status(201).json(data);
 });

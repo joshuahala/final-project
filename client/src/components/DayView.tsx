@@ -93,7 +93,14 @@ export function DayView({
                 >
                   <span className={cn('size-2.5 shrink-0 rounded-full', style.dot)} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{e.description}</p>
+                    <p className="flex items-center gap-1.5 font-medium">
+                      <span className="truncate">{e.description}</span>
+                      {e.source === 'ai' && (
+                        <span title="Added from an AI suggestion" className="shrink-0 rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">
+                          AI
+                        </span>
+                      )}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {format(new Date(e.start_time), 'h:mm a')} - {format(new Date(e.end_time), 'h:mm a')}
                       {' · '}
