@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { useState } from 'react'
 import { addDays, addWeeks, format, isSameDay, startOfWeek } from 'date-fns'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Minus } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Minus, Trophy } from 'lucide-react'
 import { dailyMinutes, dominantCategoryId, eventKey, summarizeEvent, useAllEvents, useCategories } from '@/lib/eventStats'
 import { categoryStyle } from '@/lib/categories'
 import { formatDuration } from '@/lib/time'
@@ -80,18 +80,32 @@ export default function EventSummary() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to="/reports/events" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
-          <ChevronLeft className="size-4" /> All events
-        </Link>
-        <h1 className="flex items-center gap-2 text-xl font-semibold">
-          <span className={cn('size-3 shrink-0 rounded-full', style.dot)} />
-          <span className="truncate">{summary?.name ?? name}</span>
-        </h1>
-        {category && (
-          <span className={cn('mt-1 inline-block rounded-full px-2 py-0.5 text-xs', style.chip)}>
-            {category.description}
-          </span>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <Link to="/reports/events" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+            <ChevronLeft className="size-4" /> All events
+          </Link>
+          <h1 className="flex items-center gap-2 text-xl font-semibold">
+            <span className={cn('size-3 shrink-0 rounded-full', style.dot)} />
+            <span className="truncate">{summary?.name ?? name}</span>
+          </h1>
+          {category && (
+            <span className={cn('mt-1 inline-block rounded-full px-2 py-0.5 text-xs', style.chip)}>
+              {category.description}
+            </span>
+          )}
+        </div>
+        {summary && summary.rank <= 5 && (
+          <div className={cn('flex shrink-0 flex-col items-center rounded-xl px-3 py-2 text-center', style.chip)}>
+            <div className="flex items-center gap-1 text-2xl font-bold leading-none">
+              <Trophy className="size-5" />#{summary.rank}
+            </div>
+            <div className="mt-1 text-[11px] leading-tight opacity-80">
+              Top 5 event
+              <br />
+              by total time
+            </div>
+          </div>
         )}
       </div>
 
@@ -101,12 +115,18 @@ export default function EventSummary() {
 
       {summary && (
         <>
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label="Current streak" value={`${summary.currentStreak} ${summary.currentStreak === 1 ? 'day' : 'days'}`} />
+            <Stat label="Longest streak" value={`${summary.longestStreak} ${summary.longestStreak === 1 ? 'day' : 'days'}`} />
+          </div>
+
           <Heatmap daily={dailyMinutes(data!, key)} dotClass={style.dot} />
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label="Total time" value={formatDuration(summary.totalMinutes)} />
             <Stat label="Average" value={formatDuration(summary.avgMinutes)} />
             <Stat label="Times completed" value={summary.count} />
+            <Stat label="Favorite time of day" value={summary.favoriteTimeOfDay} />
           </div>
 
           <div className="rounded-lg border p-4">

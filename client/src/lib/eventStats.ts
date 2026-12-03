@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { addDays, format, startOfWeek } from 'date-fns'
+import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek } from 'date-fns'
 import { api, type TimeEvent } from '@/lib/api'
 
 /** Events with the same name (ignoring case and surrounding spaces) count as one. */
@@ -76,12 +76,56 @@ export type EventSummary = {
   week: { day: Date; minutes: number }[]
   /** Total minutes spent during the previous week. */
   prevWeekMinutes: number
+  /** Part of the day with the most time spent on this event. */
+  favoriteTimeOfDay: string
+  /** Consecutive days with this event, ending today or yesterday (0 if broken). */
+  currentStreak: number
+  longestStreak: number
+  /** 1-based rank by total time among all events, and how many events there are. */
+  rank: number
+  rankOf: number
+}
+
+function streaks(dayKeys: string[], now: Date): { current: number; longest: number } {
+  const days = [...new Set(dayKeys)].sort() // yyyy-MM-dd sorts chronologically
+  let longest = 0
+  let run = 0
+  let prev: Date | null = null
+  for (const key of days) {
+    const d = parseISO(key)
+    run = prev && differenceInCalendarDays(d, prev) === 1 ? run + 1 : 1
+    longest = Math.max(longest, run)
+    prev = d
+  }
+  // `run` is now the streak ending on the last day; it's current only if that's today or yesterday
+  const current = prev && differenceInCalendarDays(now, prev) <= 1 ? run : 0
+  return { current, longest }
+}
+
+const TIMES_OF_DAY = [
+  { label: 'Morning', from: 5, to: 12 },
+  { label: 'Afternoon', from: 12, to: 17 },
+  { label: 'Evening', from: 17, to: 21 },
+  { label: 'Night', from: 21, to: 29 }, // 9pm–5am (hours before 5 are shifted by 24)
+]
+
+function favoriteTimeOfDay(events: TimeEvent[]): string {
+  const totals = new Map<string, number>()
+  for (const e of events) {
+    let hour = new Date(e.start_time).getHours()
+    if (hour < 5) hour += 24
+    const slot = TIMES_OF_DAY.find((t) => hour >= t.from && hour < t.to)!
+    totals.set(slot.label, (totals.get(slot.label) ?? 0) + e.duration)
+  }
+  return [...totals.entries()].sort((a, b) => b[1] - a[1])[0][0]
 }
 
 export function summarizeEvent(events: TimeEvent[], key: string, now = new Date()): EventSummary | null {
   const matches = events.filter((e) => eventKey(e.description) === key)
   if (matches.length === 0) return null
 
+  const streak = streaks(matches.map((e) => format(new Date(e.start_time), 'yyyy-MM-dd')), new Date()) // real today, not the week being viewed
+  const ranked = uniqueEventNames(events).sort((a, b) => b.totalMinutes - a.totalMinutes)
   const totalMinutes = matches.reduce((sum, e) => sum + e.duration, 0)
   const weekStart = startOfWeek(now, { weekStartsOn: 1 })
   const week = Array.from({ length: 7 }, (_, i) => ({ day: addDays(weekStart, i), minutes: 0 }))
@@ -106,6 +150,11 @@ export function summarizeEvent(events: TimeEvent[], key: string, now = new Date(
     avgMinutes: Math.round(totalMinutes / matches.length),
     week,
     prevWeekMinutes,
+    favoriteTimeOfDay: favoriteTimeOfDay(matches),
+    currentStreak: streak.current,
+    longestStreak: streak.longest,
+    rank: ranked.findIndex((n) => n.key === key) + 1,
+    rankOf: ranked.length,
   }
 }
 
