@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ListChecks, Radar } from 'lucide-react'
+import { ListChecks, Radar, Sparkles } from 'lucide-react'
 
 const reports = [
   {
@@ -13,6 +13,12 @@ const reports = [
     title: 'Balance Radar',
     description: 'See how your time is spread across categories. A well-rounded person has a well-rounded chart.',
     icon: Radar,
+  },
+  {
+    to: '/reports/ask',
+    title: 'Ask AI',
+    description: 'Ask questions about your time in plain English, like "how long did I game last month?"',
+    icon: Sparkles,
   },
 ]
 

@@ -5,6 +5,7 @@ import cors from "cors";
 import { z } from "zod";
 import { supabase } from "./supabase.js";
 import { parseDayText } from "./ai.js";
+import { askQuestion } from "./ask.js";
 import { assertAuthConfig, authEnabled, login, requireAuth } from "./auth.js";
 
 assertAuthConfig();
@@ -165,6 +166,8 @@ api.post("/events", async (req, res) => {
 // AI logging: step 1 turns text into proposed events (nothing is saved),
 // step 2 saves the ones the user approved, tagged source = 'ai'.
 api.post("/ai/parse", parseDayText);
+// AI querying: the model writes read-only SQL to answer a question about the data.
+api.post("/ai/ask", askQuestion);
 
 api.post("/ai/events", async (req, res) => {
   const parsed = z.object({ events: z.array(newEventSchema).min(1).max(50) }).safeParse(req.body);

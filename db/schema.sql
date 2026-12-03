@@ -41,3 +41,44 @@ on conflict (description) do nothing;
 -- With RLS enabled and no policies, the public anon key cannot read or write these tables.
 alter table category enable row level security;
 alter table event enable row level security;
+
+-- ---------------------------------------------------------------------------
+-- AI querying ("Ask" page). The model writes SQL; this runs it safely:
+--   * as a role that can only SELECT from event and category
+--   * with a 5 second timeout and a 200 row cap
+-- Run this block in the Supabase SQL Editor.
+-- ---------------------------------------------------------------------------
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'ai_readonly') then
+    create role ai_readonly nologin;
+  end if;
+end $$;
+
+grant ai_readonly to service_role;  -- lets the server's role switch into it
+grant usage on schema public to ai_readonly;
+grant select on event, category to ai_readonly;
+
+drop policy if exists ai_read on event;
+drop policy if exists ai_read on category;
+create policy ai_read on event for select to ai_readonly using (true);
+create policy ai_read on category for select to ai_readonly using (true);
+
+create or replace function ai_query(q text) returns jsonb
+language plpgsql
+as $$
+declare
+  result jsonb;
+begin
+  set local role ai_readonly;
+  set local statement_timeout = '5s';
+  set local search_path = public, pg_catalog;
+  execute format(
+    'select coalesce(jsonb_agg(t), ''[]''::jsonb) from (select * from (%s) as sub limit 200) t',
+    q
+  ) into result;
+  return result;
+end;
+$$;
+
+revoke all on function ai_query(text) from public, anon, authenticated;
+grant execute on function ai_query(text) to service_role;

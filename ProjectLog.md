@@ -9,4 +9,5 @@
 | 11/24/26  | Hook up custom domain to lambda origin     | 1     |
 | 11/24/26  | Add events summary and radar chart pages   | 0.5   |
 | 11/24/26  | Add AI logging tool                        | 0.5   |
-| **Total** |                                            | 8     |
+| 12/3/26   | Event page stats, heatmap, and AI querying | 1     |
+| **Total** |                                            | 9     |

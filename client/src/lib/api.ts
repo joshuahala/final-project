@@ -28,6 +28,12 @@ export type EventProposal = {
   category_id: number
 }
 
+/** Answer to an "Ask" question, plus the SQL the AI ran to get it. */
+export type AskResponse = {
+  answer: string
+  queries: { sql: string; rows?: number; error?: string }[]
+}
+
 export type EventInput = {
   description: string
   start_time: string // ISO string with offset (toISOString() is fine)
@@ -101,5 +107,7 @@ export const api = {
     }),
   createAiEvents: (events: EventInput[]) =>
     request<TimeEvent[]>('/ai/events', { method: 'POST', body: JSON.stringify({ events }) }),
+  askQuestion: (input: { question: string; today: string; timezone: string }) =>
+    request<AskResponse>('/ai/ask', { method: 'POST', body: JSON.stringify(input) }),
   deleteEvent: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
 }
