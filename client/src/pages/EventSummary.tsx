@@ -17,6 +17,8 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 }
 
 const HEATMAP_WEEKS = 26
+/** Weeks shown on phones, so the heatmap fits without scrolling. */
+const MOBILE_WEEKS = 15
 
 function Heatmap({ daily, dotClass }: { daily: Map<string, number>; dotClass: string }) {
   const today = new Date()
@@ -27,16 +29,23 @@ function Heatmap({ daily, dotClass }: { daily: Map<string, number>; dotClass: st
   const max = Math.max(...daily.values(), 1)
 
   return (
-    <div className="rounded-lg border p-4">
-      <div className="overflow-x-auto">
+    <div className="h-full rounded-lg border p-4">
+      <div className="sm:overflow-x-auto">
         <div className="flex gap-1">
-          <div className="flex flex-col gap-1 pr-1 text-[10px] leading-3 text-muted-foreground">
+          <div className="hidden flex-col gap-1 pr-1 text-[10px] leading-3 text-muted-foreground sm:flex">
             {['Mon', '', 'Wed', '', 'Fri', '', ''].map((l, i) => (
               <div key={i} className="h-3">{l}</div>
             ))}
           </div>
           {weeks.map((days, w) => (
-            <div key={w} className="flex flex-col gap-1">
+            <div
+              key={w}
+              // On phones: show only the newest weeks and stretch cells to fit the width
+              className={cn(
+                'min-w-0 flex-1 flex-col gap-1 sm:flex-none',
+                w < HEATMAP_WEEKS - MOBILE_WEEKS ? 'hidden sm:flex' : 'flex',
+              )}
+            >
               {days.map((day) => {
                 const minutes = daily.get(format(day, 'yyyy-MM-dd')) ?? 0
                 const future = day > today
@@ -44,7 +53,7 @@ function Heatmap({ daily, dotClass }: { daily: Map<string, number>; dotClass: st
                   <div
                     key={day.toISOString()}
                     title={`${format(day, 'EEE, MMM d, yyyy')}: ${minutes > 0 ? formatDuration(minutes) : 'no time'}`}
-                    className={cn('size-3 rounded-sm', minutes > 0 ? dotClass : 'bg-muted', future && 'invisible')}
+                    className={cn('aspect-square w-full rounded-sm sm:size-3', minutes > 0 ? dotClass : 'bg-muted', future && 'invisible')}
                     style={minutes > 0 ? { opacity: 0.3 + 0.7 * (minutes / max) } : undefined}
                   />
                 )
@@ -115,18 +124,23 @@ export default function EventSummary() {
 
       {summary && (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat label="Current streak" value={`${summary.currentStreak} ${summary.currentStreak === 1 ? 'day' : 'days'}`} />
-            <Stat label="Longest streak" value={`${summary.longestStreak} ${summary.longestStreak === 1 ? 'day' : 'days'}`} />
-          </div>
-
-          <Heatmap daily={dailyMinutes(data!, key)} dotClass={style.dot} />
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Stat label="Total time" value={formatDuration(summary.totalMinutes)} />
-            <Stat label="Average" value={formatDuration(summary.avgMinutes)} />
-            <Stat label="Times completed" value={summary.count} />
-            <Stat label="Favorite time of day" value={summary.favoriteTimeOfDay} />
+          <div className="flex flex-col gap-3 md:flex-row">
+            <div className="grid shrink-0 grid-cols-2 divide-x rounded-lg border md:w-40 md:grid-cols-1 md:divide-x-0 md:divide-y">
+              {[
+                { label: 'Current streak', days: summary.currentStreak },
+                { label: 'Longest streak', days: summary.longestStreak },
+              ].map(({ label, days }) => (
+                <div key={label} className="flex flex-col justify-center p-4">
+                  <div className="text-2xl font-semibold">
+                    {days} <span className="text-sm font-normal text-muted-foreground">{days === 1 ? 'day' : 'days'}</span>
+                  </div>
+                  <div className="text-sm text-muted-foreground">{label}</div>
+                </div>
+              ))}
+            </div>
+            <div className="min-w-0 flex-1">
+              <Heatmap daily={dailyMinutes(data!, key)} dotClass={style.dot} />
+            </div>
           </div>
 
           <div className="rounded-lg border p-4">
@@ -195,6 +209,13 @@ export default function EventSummary() {
                 </div>
               ))}
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat label="Total time" value={formatDuration(summary.totalMinutes)} />
+            <Stat label="Average" value={formatDuration(summary.avgMinutes)} />
+            <Stat label="Times completed" value={summary.count} />
+            <Stat label="Favorite time of day" value={summary.favoriteTimeOfDay} />
           </div>
         </>
       )}
