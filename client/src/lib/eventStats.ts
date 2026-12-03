@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { addDays, startOfWeek } from 'date-fns'
+import { addDays, format, startOfWeek } from 'date-fns'
 import { api, type TimeEvent } from '@/lib/api'
 
 /** Events with the same name (ignoring case and surrounding spaces) count as one. */
@@ -74,6 +74,8 @@ export type EventSummary = {
   avgMinutes: number
   /** Minutes spent on each day of the current week (Monday first). */
   week: { day: Date; minutes: number }[]
+  /** Total minutes spent during the previous week. */
+  prevWeekMinutes: number
 }
 
 export function summarizeEvent(events: TimeEvent[], key: string, now = new Date()): EventSummary | null {
@@ -84,8 +86,11 @@ export function summarizeEvent(events: TimeEvent[], key: string, now = new Date(
   const weekStart = startOfWeek(now, { weekStartsOn: 1 })
   const week = Array.from({ length: 7 }, (_, i) => ({ day: addDays(weekStart, i), minutes: 0 }))
   const weekEnd = addDays(weekStart, 7)
+  const prevWeekStart = addDays(weekStart, -7)
+  let prevWeekMinutes = 0
   for (const e of matches) {
     const start = new Date(e.start_time)
+    if (start >= prevWeekStart && start < weekStart) prevWeekMinutes += e.duration
     if (start >= weekStart && start < weekEnd) {
       const index = Math.floor((start.getTime() - weekStart.getTime()) / 86400000)
       // Guard against DST making a day 23/25 hours long
@@ -100,5 +105,17 @@ export function summarizeEvent(events: TimeEvent[], key: string, now = new Date(
     totalMinutes,
     avgMinutes: Math.round(totalMinutes / matches.length),
     week,
+    prevWeekMinutes,
   }
+}
+
+/** Minutes spent per day on events with this name, keyed by "yyyy-MM-dd" (local time). */
+export function dailyMinutes(events: TimeEvent[], key: string): Map<string, number> {
+  const map = new Map<string, number>()
+  for (const e of events) {
+    if (eventKey(e.description) !== key) continue
+    const day = format(new Date(e.start_time), 'yyyy-MM-dd')
+    map.set(day, (map.get(day) ?? 0) + e.duration)
+  }
+  return map
 }

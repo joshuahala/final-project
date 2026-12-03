@@ -1,7 +1,8 @@
 import { Link, useParams } from 'react-router-dom'
-import { format, isSameDay } from 'date-fns'
-import { ChevronLeft } from 'lucide-react'
-import { dominantCategoryId, eventKey, summarizeEvent, useAllEvents, useCategories } from '@/lib/eventStats'
+import { useState } from 'react'
+import { addDays, addWeeks, format, isSameDay, startOfWeek } from 'date-fns'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Minus } from 'lucide-react'
+import { dailyMinutes, dominantCategoryId, eventKey, summarizeEvent, useAllEvents, useCategories } from '@/lib/eventStats'
 import { categoryStyle } from '@/lib/categories'
 import { formatDuration } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -15,16 +16,66 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   )
 }
 
+const HEATMAP_WEEKS = 26
+
+function Heatmap({ daily, dotClass }: { daily: Map<string, number>; dotClass: string }) {
+  const today = new Date()
+  const start = addWeeks(startOfWeek(today, { weekStartsOn: 1 }), -(HEATMAP_WEEKS - 1))
+  const weeks = Array.from({ length: HEATMAP_WEEKS }, (_, w) =>
+    Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)),
+  )
+  const max = Math.max(...daily.values(), 1)
+
+  return (
+    <div className="rounded-lg border p-4">
+      <div className="overflow-x-auto">
+        <div className="flex gap-1">
+          <div className="flex flex-col gap-1 pr-1 text-[10px] leading-3 text-muted-foreground">
+            {['Mon', '', 'Wed', '', 'Fri', '', ''].map((l, i) => (
+              <div key={i} className="h-3">{l}</div>
+            ))}
+          </div>
+          {weeks.map((days, w) => (
+            <div key={w} className="flex flex-col gap-1">
+              {days.map((day) => {
+                const minutes = daily.get(format(day, 'yyyy-MM-dd')) ?? 0
+                const future = day > today
+                return (
+                  <div
+                    key={day.toISOString()}
+                    title={`${format(day, 'EEE, MMM d, yyyy')}: ${minutes > 0 ? formatDuration(minutes) : 'no time'}`}
+                    className={cn('size-3 rounded-sm', minutes > 0 ? dotClass : 'bg-muted', future && 'invisible')}
+                    style={minutes > 0 ? { opacity: 0.3 + 0.7 * (minutes / max) } : undefined}
+                  />
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function EventSummary() {
   const { name = '' } = useParams()
   const { data, isLoading, error } = useAllEvents()
   const { data: categories = [] } = useCategories()
   const key = name.trim().toLowerCase()
-  const summary = data ? summarizeEvent(data, key) : null
+  const [weekOffset, setWeekOffset] = useState(0)
+  const summary = data ? summarizeEvent(data, key, addWeeks(new Date(), weekOffset)) : null
+  const weekStart = startOfWeek(addWeeks(new Date(), weekOffset), { weekStartsOn: 1 })
+  const weekLabel =
+    weekOffset === 0 ? 'This week' : `${format(weekStart, 'MMM d')} – ${format(addDays(weekStart, 6), 'MMM d')}`
   const category = data
     ? categories.find((c) => c.id === dominantCategoryId(data.filter((e) => eventKey(e.description) === key)))
     : undefined
   const style = categoryStyle(category?.color)
+  const weekTotal = summary ? summary.week.reduce((s, d) => s + d.minutes, 0) : 0
+  const change =
+    summary && summary.prevWeekMinutes > 0
+      ? ((weekTotal - summary.prevWeekMinutes) / summary.prevWeekMinutes) * 100
+      : null
   const max = summary ? Math.max(...summary.week.map((d) => d.minutes), 1) : 1
 
   return (
@@ -50,6 +101,8 @@ export default function EventSummary() {
 
       {summary && (
         <>
+          <Heatmap daily={dailyMinutes(data!, key)} dotClass={style.dot} />
+
           <div className="grid grid-cols-3 gap-3">
             <Stat label="Total time" value={formatDuration(summary.totalMinutes)} />
             <Stat label="Average" value={formatDuration(summary.avgMinutes)} />
@@ -57,7 +110,47 @@ export default function EventSummary() {
           </div>
 
           <div className="rounded-lg border p-4">
-            <h2 className="mb-4 text-sm font-medium">This week</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-medium">{weekLabel}</h2>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  aria-label="Previous week"
+                  className="rounded p-1 hover:bg-muted"
+                  onClick={() => setWeekOffset((o) => o - 1)}
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next week"
+                  className="rounded p-1 hover:bg-muted disabled:opacity-30 disabled:hover:bg-transparent"
+                  disabled={weekOffset >= 0}
+                  onClick={() => setWeekOffset((o) => o + 1)}
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+              </div>
+            </div>
+            <div className="mb-4 flex flex-wrap items-center gap-x-2 text-sm">
+              <span>{formatDuration(weekTotal)} total</span>
+              {change === null ? (
+                <span className="text-muted-foreground">
+                  {weekTotal > 0 ? 'no time previous week' : 'no time this week or previous'}
+                </span>
+              ) : (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-0.5',
+                    change > 0 ? 'text-green-600' : change < 0 ? 'text-red-600' : 'text-muted-foreground',
+                  )}
+                >
+                  {change > 0 ? <ArrowUp className="size-4" /> : change < 0 ? <ArrowDown className="size-4" /> : <Minus className="size-4" />}
+                  {Math.abs(Math.round(change))}%
+                  <span className="text-muted-foreground"> vs previous week</span>
+                </span>
+              )}
+            </div>
             <div className="flex h-40 items-end gap-2">
               {summary.week.map(({ day, minutes }) => (
                 <div key={day.toISOString()} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
