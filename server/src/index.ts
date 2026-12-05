@@ -15,7 +15,7 @@ const isProd = process.env.NODE_ENV === "production";
 const app = express();
 app.set("trust proxy", 1); // behind the AWS load balancer, so req.ip is the real client
 // In production the React app is served by this server (same origin), so CORS isn't needed.
-if (!isProd) app.use(cors());
+if (!isProd) app.use(cors({ exposedHeaders: ["X-Refresh-Token"] }));
 app.use(express.json());
 
 // All API routes live under /api.
@@ -117,7 +117,7 @@ api.delete("/categories/:id", async (req, res) => {
 api.get("/events", async (req, res) => {
   let query = supabase
     .from("event")
-    .select("id, description, start_time, end_time, duration, category_id, source")
+    .select("id, description, start_time, end_time, duration, category_id, source, client_id")
     .order("start_time", { ascending: false });
 
   if (typeof req.query.from === "string") query = query.gte("start_time", req.query.from);
@@ -135,6 +135,9 @@ const newEventSchema = z
     start_time: z.string().datetime({ offset: true }),
     end_time: z.string().datetime({ offset: true }),
     category_id: z.number().int().positive(),
+    // Chosen by the client when it creates an event, so a retried create (e.g. after a
+    // lost response while offline) returns the existing row instead of adding a duplicate.
+    client_id: z.string().uuid().optional(),
   })
   .refine((e) => new Date(e.end_time) > new Date(e.start_time), {
     message: "end_time must be after start_time",
@@ -159,7 +162,19 @@ api.post("/events", async (req, res) => {
     .insert(withDuration(parsed.data))
     .select()
     .single();
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) {
+    // Same client_id already saved: this is a retry, so hand back the existing event.
+    if (isPgError(error, "23505") && parsed.data.client_id) {
+      const existing = await supabase
+        .from("event")
+        .select()
+        .eq("client_id", parsed.data.client_id)
+        .maybeSingle();
+      if (existing.data) return res.status(200).json(existing.data);
+      if (existing.error) return res.status(500).json({ error: existing.error.message });
+    }
+    return res.status(500).json({ error: error.message });
+  }
   res.status(201).json(data);
 });
 
@@ -188,9 +203,11 @@ api.put("/events/:id", async (req, res) => {
     return res.status(400).json({ error: validationMessage(parsed.error) });
   }
 
+  // client_id is fixed when the event is created; an update never changes it.
+  const { client_id: _ignored, ...fields } = parsed.data;
   const { data, error } = await supabase
     .from("event")
-    .update(withDuration(parsed.data))
+    .update(withDuration(fields))
     .eq("id", id)
     .select()
     .maybeSingle();

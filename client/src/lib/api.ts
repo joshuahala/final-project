@@ -17,6 +17,7 @@ export type TimeEvent = {
   duration: number // minutes
   category_id: number
   source: 'manual' | 'ai'
+  client_id: string | null // set by the client on create; null for older events
 }
 
 /** One suggested event from the AI. Times are the user's local date and HH:mm. */
@@ -39,6 +40,7 @@ export type EventInput = {
   start_time: string // ISO string with offset (toISOString() is fine)
   end_time: string
   category_id: number
+  client_id?: string // UUID chosen when creating, makes a retried create safe
 }
 
 // Requests go to /api, which the Vite dev server proxies to the Express server.
@@ -64,6 +66,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   })
+  // The server slides the login forward while the app is in use.
+  const refreshed = res.headers.get('X-Refresh-Token')
+  if (refreshed && res.ok) auth.setToken(refreshed)
   if (res.status === 401 && path !== '/login') {
     auth.clear()
     throw new UnauthorizedError('Please sign in')

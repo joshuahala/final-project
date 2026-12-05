@@ -24,6 +24,12 @@ alter table event add column if not exists source text not null default 'manual'
 alter table event drop constraint if exists event_source_check;
 alter table event add constraint event_source_check check (source in ('manual', 'ai'));
 
+-- Chosen by the client when it creates an event, so a retried create (offline sync) can't
+-- add a duplicate. Null for older events. (Added later; this statement is enough for an
+-- existing database.)
+alter table event add column if not exists client_id uuid;
+create unique index if not exists event_client_id_key on event (client_id);
+
 create index if not exists event_start_time_idx on event (start_time);
 create index if not exists event_category_id_idx on event (category_id);
 
