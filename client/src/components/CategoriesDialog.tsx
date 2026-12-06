@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { api, type Category } from '@/lib/api'
 import { categoryStyle, PALETTE_NAMES } from '@/lib/categories'
+import { useOnline } from '@/lib/useOnline'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -43,6 +44,7 @@ function CategoryList() {
     queryFn: api.getCategories,
   })
   const queryClient = useQueryClient()
+  const online = useOnline()
   const [editing, setEditing] = useState<Editing>(null)
 
   const remove = useMutation({
@@ -69,14 +71,14 @@ function CategoryList() {
             <li key={c.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/50">
               <span className={cn('size-3 shrink-0 rounded-full', categoryStyle(c.color).dot)} />
               <span className="flex-1 truncate text-sm">{c.description}</span>
-              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${c.description}`} onClick={() => setEditing(c.id)}>
+              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${c.description}`} disabled={!online} onClick={() => setEditing(c.id)}>
                 <Pencil />
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Delete ${c.description}`}
-                disabled={remove.isPending}
+                disabled={remove.isPending || !online}
                 onClick={() => {
                   if (window.confirm(`Delete "${c.description}"?`)) remove.mutate(c.id)
                 }}
@@ -91,9 +93,12 @@ function CategoryList() {
       {editing === 'new' ? (
         <CategoryEditor onDone={() => setEditing(null)} />
       ) : (
-        <Button variant="outline" onClick={() => setEditing('new')}>
+        <Button variant="outline" disabled={!online} onClick={() => setEditing('new')}>
           <Plus /> Add category
         </Button>
+      )}
+      {!online && (
+        <p className="text-xs text-muted-foreground">Categories can only be changed while online.</p>
       )}
     </div>
   )

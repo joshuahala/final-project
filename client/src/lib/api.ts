@@ -56,6 +56,15 @@ export const auth = {
 /** Thrown when the server says we're not signed in (HTTP 401). */
 export class UnauthorizedError extends Error {}
 
+/** Thrown when the server answered with an error. A failed fetch (no network) is not an ApiError. */
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = auth.getToken()
   const res = await fetch(`${BASE}${path}`, {
@@ -81,7 +90,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore non-JSON error bodies
     }
-    throw new Error(message)
+    throw new ApiError(message, res.status)
   }
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>

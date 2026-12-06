@@ -3,7 +3,9 @@ import { format, isToday } from 'date-fns'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EventForm } from '@/components/EventForm'
-import { type Category, type TimeEvent } from '@/lib/api'
+import { OfflineNotice } from '@/components/OfflineNotice'
+import { type Category } from '@/lib/api'
+import { type ViewEvent } from '@/lib/outboxLogic'
 import { categoryStyle } from '@/lib/categories'
 import { formatDuration, nowRounded } from '@/lib/time'
 import { useDayData } from '@/lib/useDayData'
@@ -24,10 +26,10 @@ export function DayView({
   heading?: ReactNode
 }) {
   const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<TimeEvent | null>(null)
+  const [editing, setEditing] = useState<ViewEvent | null>(null)
   const [defaultStart, setDefaultStart] = useState(() => nowRounded())
 
-  const { categories, categoryById, events, totalMinutes, eventsQuery } = useDayData(day)
+  const { categories, categoryById, events, totalMinutes, eventsQuery, hasData, offlineUncached } = useDayData(day)
 
   // Suggest starting where the last event ended. Otherwise the current time (today) or 9:00.
   function suggestedStart(): Date {
@@ -45,7 +47,7 @@ export function DayView({
     setFormOpen(true)
   }
 
-  function openEdit(event: TimeEvent) {
+  function openEdit(event: ViewEvent) {
     setEditing(event)
     setFormOpen(true)
   }
@@ -67,15 +69,18 @@ export function DayView({
         </Button>
       )}
 
-      {eventsQuery.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      ) : eventsQuery.isError ? (
-        <div className="rounded-lg border border-destructive/30 p-4 text-sm">
-          <p className="text-destructive">Couldn't reach the server. {eventsQuery.error.message}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => eventsQuery.refetch()}>
-            Try again
-          </Button>
-        </div>
+      {offlineUncached && <OfflineNotice what="This day" />}
+      {!hasData && events.length === 0 ? (
+        offlineUncached ? null : eventsQuery.isError ? (
+          <div className="rounded-lg border border-destructive/30 p-4 text-sm">
+            <p className="text-destructive">Couldn't reach the server. {eventsQuery.error.message}</p>
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => eventsQuery.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Loading...</p>
+        )
       ) : events.length === 0 ? (
         <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
           Nothing logged yet. What have you done {isToday(day) ? 'today' : 'this day'}?
@@ -95,6 +100,7 @@ export function DayView({
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 font-medium">
                       <span className="truncate">{e.description}</span>
+                      <SyncBadge event={e} />
                       {e.source === 'ai' && (
                         <span title="Added from an AI suggestion" className="shrink-0 rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">
                           AI
@@ -126,12 +132,29 @@ export function DayView({
   )
 }
 
+/** Marks an event that hasn't reached the server yet, or that the server refused. */
+export function SyncBadge({ event }: { event: ViewEvent }) {
+  if (event.syncState === 'synced') return null
+  const failed = event.syncState === 'failed'
+  return (
+    <span
+      title={failed ? event.syncError : 'Saved on this device, waiting to sync'}
+      className={cn(
+        'shrink-0 rounded px-1 text-[10px] font-normal',
+        failed ? 'bg-destructive/10 text-destructive' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+      )}
+    >
+      {failed ? 'Not saved' : 'Not synced'}
+    </span>
+  )
+}
+
 function DaySummary({
   events,
   categoryById,
   totalMinutes,
 }: {
-  events: TimeEvent[]
+  events: ViewEvent[]
   categoryById: Map<number, Category>
   totalMinutes: number
 }) {

@@ -1,3 +1,4 @@
+import { OfflineNotice } from '@/components/OfflineNotice'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { subDays } from 'date-fns'
@@ -31,7 +32,7 @@ function point(index: number, count: number, fraction: number, radius = RADIUS) 
 
 export default function BalanceRadar() {
   const [days, setDays] = useState(30)
-  const { data: events, isLoading, error } = useAllEvents()
+  const { data: events, isLoading, error, unavailableOffline } = useAllEvents()
   const { data: categories = [] } = useCategories()
 
   const since = days ? subDays(new Date(), days) : null
@@ -88,6 +89,7 @@ export default function BalanceRadar() {
 
       {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {error && <p className="text-sm text-destructive">{error.message}</p>}
+      {unavailableOffline && <OfflineNotice />}
       {events && n < 3 && (
         <p className="text-sm text-muted-foreground">Add at least 3 categories to see a radar chart.</p>
       )}

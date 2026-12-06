@@ -1,18 +1,38 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek } from 'date-fns'
 import { api, type TimeEvent } from '@/lib/api'
+import { useOutbox } from '@/lib/outbox'
+import { mergeEvents } from '@/lib/outboxLogic'
 
 /** Events with the same name (ignoring case and surrounding spaces) count as one. */
 export function eventKey(description: string): string {
   return description.trim().toLowerCase()
 }
 
-/** Every event ever recorded. */
+export function fetchAllEvents() {
+  return api.getEvents('1970-01-01T00:00:00Z', '2100-01-01T00:00:00Z')
+}
+
+/**
+ * Every event ever recorded, including changes made on this device that haven't synced yet.
+ * Kept on the device, so it also works offline.
+ */
 export function useAllEvents() {
-  return useQuery({
-    queryKey: ['events', 'all'],
-    queryFn: () => api.getEvents('1970-01-01T00:00:00Z', '2100-01-01T00:00:00Z'),
-  })
+  const query = useQuery({ queryKey: ['events', 'all'], queryFn: fetchAllEvents })
+  const outbox = useOutbox()
+  const data = useMemo(
+    () => (query.data ? mergeEvents(query.data, outbox) : undefined),
+    [query.data, outbox],
+  )
+  return {
+    data,
+    isLoading: query.isLoading,
+    // A failed refresh isn't an error while we still have saved data to show.
+    error: data ? null : query.error,
+    /** Offline and nothing saved on this device yet. */
+    unavailableOffline: !data && query.fetchStatus === 'paused',
+  }
 }
 
 export function useCategories() {

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 /** One row per category for the day: label, time, percent, and a bar showing its share. */
 export function CategoryBreakdown({ day, className }: { day: Date; className?: string }) {
-  const { categoryById, events, totalMinutes, eventsQuery } = useDayData(day)
+  const { categoryById, events, totalMinutes, eventsQuery, hasData, offlineUncached } = useDayData(day)
 
   const byCategory = new Map<number, number>()
   for (const e of events) byCategory.set(e.category_id, (byCategory.get(e.category_id) ?? 0) + e.duration)
@@ -21,10 +21,10 @@ export function CategoryBreakdown({ day, className }: { day: Date; className?: s
         )}
       </div>
 
-      {eventsQuery.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      ) : eventsQuery.isError ? (
-        <p className="text-sm text-muted-foreground">Unavailable</p>
+      {!hasData && events.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {offlineUncached ? 'Not available offline' : eventsQuery.isError ? 'Unavailable' : 'Loading...'}
+        </p>
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing logged for this day.</p>
       ) : (

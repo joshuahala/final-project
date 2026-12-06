@@ -85,6 +85,13 @@
 - Merge-selector bugs would hide or duplicate events. Unit-test `outbox.ts` and `mergedEvents.ts`, including coalescing. This is the highest-value place for tests.
 - Time zones: send ISO strings as now.
 
+**As built (differences from the plan above):**
+- No 90-day prefetch window. The full event list (`['events','all']`) is saved on the device and kept fresh in the background, and day views are served from it when it is newer than their own query, so every day works offline.
+- The outbox is applied by a pure `mergeEvents` function (`outboxLogic.ts`); the query cache only ever holds server data.
+- Entries are only cleared after the app has re-fetched fresh server data, so a lost connection mid-sync can't make an edit appear to vanish.
+- Tests use Node's built-in runner with `tsx` (like the server). Vitest 4.1.12 failed to run even a trivial test in this environment.
+- `GET /events` now pages through results; Supabase caps a response at 1000 rows, which would have silently truncated the "all events" request. Event create/update with a deleted category now returns 400 instead of 500.
+
 ---
 
 ## PR 3: PWA shell

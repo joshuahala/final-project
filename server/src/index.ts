@@ -115,17 +115,27 @@ api.delete("/categories/:id", async (req, res) => {
 
 // Optional filters: ?from=<ISO>&to=<ISO> on start_time
 api.get("/events", async (req, res) => {
-  let query = supabase
-    .from("event")
-    .select("id, description, start_time, end_time, duration, category_id, source, client_id")
-    .order("start_time", { ascending: false });
+  // Supabase returns at most 1000 rows per request, so read in pages until there are no more.
+  // (Without this, the "every event" request used by the reports would silently cut off.)
+  const PAGE = 1000;
+  const rows: unknown[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    let query = supabase
+      .from("event")
+      .select("id, description, start_time, end_time, duration, category_id, source, client_id")
+      .order("start_time", { ascending: false })
+      .order("id", { ascending: false }) // stable order between pages
+      .range(offset, offset + PAGE - 1);
 
-  if (typeof req.query.from === "string") query = query.gte("start_time", req.query.from);
-  if (typeof req.query.to === "string") query = query.lt("start_time", req.query.to);
+    if (typeof req.query.from === "string") query = query.gte("start_time", req.query.from);
+    if (typeof req.query.to === "string") query = query.lt("start_time", req.query.to);
 
-  const { data, error } = await query;
-  if (error) return res.status(500).json({ error: error.message });
-  res.json(data);
+    const { data, error } = await query;
+    if (error) return res.status(500).json({ error: error.message });
+    rows.push(...data);
+    if (data.length < PAGE) break;
+  }
+  res.json(rows);
 });
 
 // Times must be ISO strings with an offset, e.g. 2026-11-23T20:00:00-07:00
@@ -173,6 +183,8 @@ api.post("/events", async (req, res) => {
       if (existing.data) return res.status(200).json(existing.data);
       if (existing.error) return res.status(500).json({ error: existing.error.message });
     }
+    // A client error, not a server one, so a queued offline change is flagged instead of retried forever.
+    if (isPgError(error, "23503")) return res.status(400).json({ error: "That category no longer exists" });
     return res.status(500).json({ error: error.message });
   }
   res.status(201).json(data);
@@ -211,7 +223,10 @@ api.put("/events/:id", async (req, res) => {
     .eq("id", id)
     .select()
     .maybeSingle();
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) {
+    if (isPgError(error, "23503")) return res.status(400).json({ error: "That category no longer exists" });
+    return res.status(500).json({ error: error.message });
+  }
   if (!data) return res.status(404).json({ error: "Event not found" });
   res.json(data);
 });

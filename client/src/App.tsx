@@ -1,7 +1,10 @@
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { AuthGate } from '@/components/AuthGate'
+import { OfflineSync, OutboxReady, SyncIndicator } from '@/components/OfflineSync'
 import { UnauthorizedError } from '@/lib/api'
+import { CACHE_MAX_AGE, persistOptions } from '@/lib/persist'
 import { BarChart3, CalendarDays, History } from 'lucide-react'
 import { SettingsMenu } from '@/components/SettingsMenu'
 import { Toaster } from '@/components/ui/sonner'
@@ -36,6 +39,8 @@ const queryClient: QueryClient = new QueryClient({
     queries: {
       retry: (failureCount, error) => !(error instanceof UnauthorizedError) && failureCount < 1,
       refetchOnWindowFocus: false,
+      // Must be at least as long as the saved cache's maxAge, or saved data gets dropped early.
+      gcTime: CACHE_MAX_AGE,
     },
   },
 })
@@ -73,14 +78,17 @@ function Nav({ className, mobile }: { className?: string; mobile?: boolean }) {
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <AuthGate>
+      <OutboxReady>
+      <OfflineSync />
       <BrowserRouter>
         <div className="min-h-screen bg-background text-foreground">
           <header className="border-b">
             <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
               <span className="font-semibold">Timefulness</span>
               <div className="flex items-center gap-1">
+                <SyncIndicator />
                 <Nav className="hidden gap-1 sm:flex" />
                 <SettingsMenu />
               </div>
@@ -103,7 +111,8 @@ export default function App() {
         </div>
         <Toaster />
       </BrowserRouter>
+      </OutboxReady>
       </AuthGate>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   )
 }
