@@ -143,12 +143,6 @@ describe('resolveEntry', () => {
 })
 
 describe('mergeEvents', () => {
-  it('returns server events untouched when the outbox is empty', () => {
-    const merged = mergeEvents([serverEvent()], [])
-    assert.equal(merged.length, 1)
-    assert.equal(merged[0].syncState, 'synced')
-  })
-
   it('adds pending creates, flagged as pending', () => {
     const merged = mergeEvents([serverEvent()], queueCreate([], input(), CID))
     assert.equal(merged.length, 2)

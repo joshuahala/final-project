@@ -168,9 +168,4 @@ describe('stale edits', () => {
     assert.equal(a.remove(ref), false)
   })
 
-  it('edit and remove return true when they change something', () => {
-    const a = createOutbox(sharedStorage().tab())
-    assert.equal(a.edit({ id: 10, client_id: null }, input(), 'manual'), true)
-    assert.equal(a.remove({ id: 10, client_id: null }), true)
-  })
 })

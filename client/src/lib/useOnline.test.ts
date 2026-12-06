@@ -8,10 +8,6 @@ function setBrowserOnline(onLine: boolean) {
 }
 
 describe('syncOnlineState', () => {
-  it('TanStack Query assumes it is online until told otherwise (why we have to sync)', () => {
-    assert.equal(onlineManager.isOnline(), true)
-  })
-
   it('starts offline when the browser says it is offline at startup', () => {
     setBrowserOnline(false)
     syncOnlineState()

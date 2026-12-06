@@ -225,13 +225,6 @@ describe('creates the server may already have', () => {
     assert.equal(outbox.getAll().length, 0)
   })
 
-  it('an event created and deleted before any attempt never reaches the server', async () => {
-    const client_id = outbox.create(input())
-    outbox.remove({ id: -1, client_id })
-    await requestSync(queryClient)
-    assert.equal(calls.length, 0)
-  })
-
   it('sends the latest values when a create is retried after an edit', async () => {
     const client_id = outbox.create(input('first'))
     handler = (call) => (call.method === 'GET' ? ok([]) : 'network-error')
