@@ -3,7 +3,10 @@ import { format, isToday } from 'date-fns'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EventForm } from '@/components/EventForm'
-import { type Category, type TimeEvent } from '@/lib/api'
+import { OfflineNotice } from '@/components/OfflineNotice'
+import { type Category } from '@/lib/api'
+import { SyncBadge } from '@/components/SyncBadge'
+import { eventIdentity, type ViewEvent } from '@/lib/outboxLogic'
 import { categoryStyle } from '@/lib/categories'
 import { formatDuration, nowRounded } from '@/lib/time'
 import { useDayData } from '@/lib/useDayData'
@@ -24,10 +27,15 @@ export function DayView({
   heading?: ReactNode
 }) {
   const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<TimeEvent | null>(null)
+  // The event being edited as it was when the form opened. The form itself gets the live version
+  // (looked up below), because a sync can replace a pending event with the server's copy, with a
+  // different id, while the form is open.
+  const [opened, setOpened] = useState<ViewEvent | null>(null)
   const [defaultStart, setDefaultStart] = useState(() => nowRounded())
 
-  const { categories, categoryById, events, totalMinutes, eventsQuery } = useDayData(day)
+  const { categories, categoryById, events, totalMinutes, eventsQuery, hasData, offlineUncached } = useDayData(day)
+
+  const editing = opened ? (events.find((e) => eventIdentity(e) === eventIdentity(opened)) ?? opened) : null
 
   // Suggest starting where the last event ended. Otherwise the current time (today) or 9:00.
   function suggestedStart(): Date {
@@ -40,13 +48,13 @@ export function DayView({
   }
 
   function openNew() {
-    setEditing(null)
+    setOpened(null)
     setDefaultStart(suggestedStart())
     setFormOpen(true)
   }
 
-  function openEdit(event: TimeEvent) {
-    setEditing(event)
+  function openEdit(event: ViewEvent) {
+    setOpened(event)
     setFormOpen(true)
   }
 
@@ -67,15 +75,18 @@ export function DayView({
         </Button>
       )}
 
-      {eventsQuery.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      ) : eventsQuery.isError ? (
-        <div className="rounded-lg border border-destructive/30 p-4 text-sm">
-          <p className="text-destructive">Couldn't reach the server. {eventsQuery.error.message}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => eventsQuery.refetch()}>
-            Try again
-          </Button>
-        </div>
+      {offlineUncached && <OfflineNotice what="This day" />}
+      {!hasData && events.length === 0 ? (
+        offlineUncached ? null : eventsQuery.isError ? (
+          <div className="rounded-lg border border-destructive/30 p-4 text-sm">
+            <p className="text-destructive">Couldn't reach the server. {eventsQuery.error.message}</p>
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => eventsQuery.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Loading...</p>
+        )
       ) : events.length === 0 ? (
         <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
           Nothing logged yet. What have you done {isToday(day) ? 'today' : 'this day'}?
@@ -95,6 +106,7 @@ export function DayView({
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 font-medium">
                       <span className="truncate">{e.description}</span>
+                      <SyncBadge event={e} />
                       {e.source === 'ai' && (
                         <span title="Added from an AI suggestion" className="shrink-0 rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">
                           AI
@@ -131,7 +143,7 @@ function DaySummary({
   categoryById,
   totalMinutes,
 }: {
-  events: TimeEvent[]
+  events: ViewEvent[]
   categoryById: Map<number, Category>
   totalMinutes: number
 }) {

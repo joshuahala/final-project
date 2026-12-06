@@ -1,3 +1,4 @@
+import { OfflineNotice } from '@/components/OfflineNotice'
 import { Link, useParams } from 'react-router-dom'
 import { useState } from 'react'
 import { addDays, addWeeks, format, isSameDay, startOfWeek } from 'date-fns'
@@ -68,7 +69,7 @@ function Heatmap({ daily, dotClass }: { daily: Map<string, number>; dotClass: st
 
 export default function EventSummary() {
   const { name = '' } = useParams()
-  const { data, isLoading, error } = useAllEvents()
+  const { data, isLoading, error, unavailableOffline } = useAllEvents()
   const { data: categories = [] } = useCategories()
   const key = name.trim().toLowerCase()
   const [weekOffset, setWeekOffset] = useState(0)
@@ -120,6 +121,7 @@ export default function EventSummary() {
 
       {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {error && <p className="text-sm text-destructive">{error.message}</p>}
+      {unavailableOffline && <OfflineNotice />}
       {data && !summary && <p className="text-sm text-muted-foreground">No events found with this name.</p>}
 
       {summary && (

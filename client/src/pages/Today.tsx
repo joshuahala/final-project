@@ -4,12 +4,14 @@ import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AiLogDialog } from '@/components/AiLogDialog'
 import { useDayData } from '@/lib/useDayData'
+import { useOnline } from '@/lib/useOnline'
 import { DayView } from '@/components/DayView'
 
 export default function Today() {
   const [day, setDay] = useState(() => startOfDay(new Date()))
   const [aiOpen, setAiOpen] = useState(false)
   const { categories } = useDayData(day)
+  const online = useOnline()
 
   return (
     <div className="space-y-6">
@@ -31,7 +33,13 @@ export default function Today() {
         </div>
       </div>
 
-      <Button variant="outline" onClick={() => setAiOpen(true)} disabled={categories.length === 0} className="w-full sm:w-auto">
+      <Button
+        variant="outline"
+        onClick={() => setAiOpen(true)}
+        disabled={categories.length === 0 || !online}
+        title={online ? undefined : 'AI logging needs an internet connection'}
+        className="w-full sm:w-auto"
+      >
         <Sparkles /> Log with AI
       </Button>
 

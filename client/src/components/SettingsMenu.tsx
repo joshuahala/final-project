@@ -11,16 +11,37 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { CategoriesDialog } from '@/components/CategoriesDialog'
 import { api, auth } from '@/lib/api'
+import { outbox } from '@/lib/outbox'
+import { persister } from '@/lib/persist'
 
 export function SettingsMenu() {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const queryClient = useQueryClient()
   // Already loaded by AuthGate. Tells us whether this server requires a login.
-  const session = useQuery({ queryKey: ['session'], queryFn: api.getSession, staleTime: Infinity })
+  const session = useQuery({
+    queryKey: ['session'],
+    queryFn: api.getSession,
+    staleTime: Infinity,
+    networkMode: 'always',
+  })
+  // Offline the session check can fail; a saved login still means this server needs one.
+  const authRequired = session.data?.authRequired ?? Boolean(auth.getToken())
 
-  function logOut() {
+  async function logOut() {
+    const waiting = outbox.getAll().length
+    if (
+      waiting > 0 &&
+      !window.confirm(
+        `${waiting} change${waiting === 1 ? ' hasn' : 's haven'}'t synced yet. Logging out will discard ${waiting === 1 ? 'it' : 'them'}. Log out anyway?`,
+      )
+    ) {
+      return
+    }
     auth.clear()
+    // Don't leave this person's events or unsynced changes on the device.
+    await outbox.clear()
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'session' })
+    await persister.removeClient()
     queryClient.invalidateQueries({ queryKey: ['session'] })
   }
 
@@ -34,7 +55,7 @@ export function SettingsMenu() {
           <DropdownMenuItem onClick={() => setCategoriesOpen(true)}>
             <Tags /> Categories
           </DropdownMenuItem>
-          {session.data?.authRequired && (
+          {authRequired && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={logOut}>

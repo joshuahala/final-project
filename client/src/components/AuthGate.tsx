@@ -12,12 +12,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
     queryFn: api.getSession,
     retry: false,
     staleTime: Infinity,
+    // Always try, even offline: a failed check should say so, not wait forever.
+    networkMode: 'always',
   })
 
   if (session.isPending) {
     return <p className="p-6 text-sm text-muted-foreground">Loading...</p>
   }
   if (session.error instanceof UnauthorizedError) return <Login />
+  // Couldn't reach the server (e.g. offline) but we were signed in before: open the app with
+  // the data saved on this device. If the login has expired, the first request that gets
+  // through will show the login form.
+  if (session.isError && auth.getToken()) return <>{children}</>
   if (session.isError) {
     return (
       <div className="mx-auto max-w-sm space-y-3 p-6 text-sm">

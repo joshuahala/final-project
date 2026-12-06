@@ -22,17 +22,20 @@ jobs:
             server/package-lock.json
             deploy/package-lock.json
 
-      - name: Client (typecheck and build)
+      - name: Client (typecheck, test and build)
         working-directory: client
         run: |
           npm ci
+          npm run typecheck:tests
+          npm test
           npm run build
 
-      - name: Server (typecheck and build)
+      - name: Server (typecheck, test and build)
         working-directory: server
         run: |
           npm ci
           npm run typecheck
+          npm test
           npm run build
 
       - name: Lambda package

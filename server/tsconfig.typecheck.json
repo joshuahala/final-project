@@ -1,0 +1,6 @@
+{
+  // The build leaves the test files out of dist/. This one checks everything, tests included.
+  "extends": "./tsconfig.json",
+  "include": ["src"],
+  "exclude": []
+}

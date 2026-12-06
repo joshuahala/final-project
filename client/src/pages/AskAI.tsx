@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { ChevronLeft, Loader2, Sparkles } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useOnline } from '@/lib/useOnline'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -17,6 +18,7 @@ const EXAMPLES = [
 export default function AskAI() {
   const [question, setQuestion] = useState('')
   const [asked, setAsked] = useState('')
+  const online = useOnline()
 
   const ask = useMutation({
     mutationFn: (q: string) =>
@@ -29,7 +31,7 @@ export default function AskAI() {
 
   function submit(q: string) {
     const text = q.trim()
-    if (!text || ask.isPending) return
+    if (!text || ask.isPending || !online) return
     setQuestion(text)
     setAsked(text)
     ask.mutate(text)
@@ -65,10 +67,13 @@ export default function AskAI() {
           rows={2}
           maxLength={1000}
         />
-        <Button type="submit" disabled={!question.trim() || ask.isPending}>
+        <Button type="submit" disabled={!question.trim() || ask.isPending || !online}>
           {ask.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
           Ask
         </Button>
+        {!online && (
+          <p className="text-sm text-muted-foreground">Asking the AI needs an internet connection.</p>
+        )}
       </form>
 
       {!asked && (
@@ -77,6 +82,7 @@ export default function AskAI() {
             <button
               key={q}
               type="button"
+              disabled={!online}
               onClick={() => submit(q)}
               className="rounded-full border px-3 py-1 text-left text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground"
             >

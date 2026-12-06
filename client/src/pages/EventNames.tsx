@@ -1,3 +1,4 @@
+import { OfflineNotice } from '@/components/OfflineNotice'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -7,7 +8,7 @@ import { categoryStyle } from '@/lib/categories'
 import { formatDuration } from '@/lib/time'
 
 export default function EventNames() {
-  const { data, isLoading, error } = useAllEvents()
+  const { data, isLoading, error, unavailableOffline } = useAllEvents()
   const { data: categories = [] } = useCategories()
   const categoryOf = data ? categoryByEventKey(data) : new Map<string, number>()
   const [sortKey, setSortKey] = useState<'name' | 'time'>('name')
@@ -42,6 +43,7 @@ export default function EventNames() {
 
       {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {error && <p className="text-sm text-destructive">{error.message}</p>}
+      {unavailableOffline && <OfflineNotice />}
       {data && data.length === 0 && <p className="text-sm text-muted-foreground">No events yet.</p>}
 
       {data && data.length > 0 && (
