@@ -252,9 +252,23 @@ app.use("/api", api);
 // Serve the built React app (client/dist) when it exists, with SPA fallback to index.html.
 const clientDist = path.resolve(__dirname, "../../client/dist");
 if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist));
+  // Hashed files under /assets never change, so they can be cached forever. Everything else
+  // (index.html, the service worker, the manifest, icons) must be re-checked, or an old service
+  // worker could keep serving an old app.
+  app.use(
+    express.static(clientDist, {
+      setHeaders(res, filePath) {
+        const hashed = filePath.startsWith(path.join(clientDist, "assets") + path.sep);
+        res.setHeader("Cache-Control", hashed ? "public, max-age=31536000, immutable" : "no-cache");
+      },
+    }),
+  );
   app.use((req, res, next) => {
     if (req.method !== "GET") return next();
+    // A request for a file that does not exist (e.g. an old /assets/x.js) must 404, not get
+    // index.html: the browser would try to run HTML as JavaScript.
+    if (path.extname(req.path)) return res.status(404).send("Not found");
+    res.setHeader("Cache-Control", "no-cache");
     res.sendFile(path.join(clientDist, "index.html"));
   });
 }

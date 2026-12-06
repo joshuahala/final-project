@@ -8,6 +8,7 @@ import { CACHE_MAX_AGE, persistOptions } from '@/lib/persist'
 import { BarChart3, CalendarDays, History } from 'lucide-react'
 import { SettingsMenu } from '@/components/SettingsMenu'
 import { Toaster } from '@/components/ui/sonner'
+import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { cn } from '@/lib/utils'
 import Today from '@/pages/Today'
 import HistoryPage from '@/pages/History'
@@ -110,6 +111,7 @@ export default function App() {
           <Nav mobile className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background sm:hidden" />
         </div>
         <Toaster />
+        <UpdatePrompt />
       </BrowserRouter>
       </OutboxReady>
       </AuthGate>
