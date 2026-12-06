@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "tsx --tsconfig tsconfig.app.json --test src/lib/outboxLogic.test.ts src/lib/sync.test.ts"
+    "test": "node scripts/run-tests.mjs",
+    "typecheck:tests": "tsc -p tsconfig.test.json --noEmit"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

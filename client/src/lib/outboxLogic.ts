@@ -18,7 +18,18 @@ type Common = {
   error?: string
 }
 
-export type CreateEntry = Common & { kind: 'create'; client_id: string; input: EventInput }
+export type CreateEntry = Common & {
+  kind: 'create'
+  client_id: string
+  input: EventInput
+  /**
+   * Set (and saved) just before the create is first sent. From then on the server may already
+   * have the event even if we never saw the answer, so deleting it can't just forget the entry.
+   */
+  attempted?: boolean
+  /** Deleted by the user after an attempt: the sync removes it from the server by client_id. */
+  cancelled?: boolean
+}
 export type UpdateEntry = Common & {
   kind: 'update'
   id: number
@@ -53,6 +64,11 @@ export function isLocalOnly(event: Pick<TimeEvent, 'id'>): boolean {
 const createKey = (client_id: string) => `c:${client_id}`
 const serverKey = (id: number) => `s:${id}`
 
+/** A stable identity for an event: it survives a pending create being confirmed by the server. */
+export function eventIdentity(event: Pick<TimeEvent, 'id' | 'client_id'>): string {
+  return event.client_id ?? `id:${event.id}`
+}
+
 /** The outbox key of the entry that affects this event (if there is one). */
 export function entryKeyFor(ref: EventRef): string {
   return isLocalOnly(ref) && ref.client_id ? createKey(ref.client_id) : serverKey(ref.id)
@@ -85,10 +101,18 @@ export function queueEdit(
     const client_id = ref.client_id
     if (!client_id) return entries
     const key = createKey(client_id)
-    if (!entries.some((e) => e.key === key)) return entries
+    const existing = entries.find((e) => e.key === key)
+    if (!existing || existing.kind !== 'create' || existing.cancelled) return entries
     return entries.map((e) =>
       e.key === key
-        ? { kind: 'create', key, client_id, input: { ...input, client_id }, rev: e.rev + 1 }
+        ? {
+            kind: 'create',
+            key,
+            client_id,
+            input: { ...input, client_id },
+            rev: e.rev + 1,
+            ...(existing.attempted ? { attempted: true } : {}),
+          }
         : e,
     )
   }
@@ -99,10 +123,23 @@ export function queueEdit(
   ]
 }
 
-/** Delete an event. A not-yet-synced event is simply forgotten, the server never hears of it. */
+/**
+ * Delete an event. A not-yet-synced event is simply forgotten, the server never hears of it,
+ * unless its create was already sent: the server may have it even if we never saw the answer,
+ * so the entry is kept (cancelled) and the sync deletes it from the server by client_id.
+ */
 export function queueDelete(entries: OutboxEntry[], ref: EventRef): OutboxEntry[] {
   if (isLocalOnly(ref)) {
-    return ref.client_id ? withoutKey(entries, createKey(ref.client_id)) : entries
+    if (!ref.client_id) return entries
+    const key = createKey(ref.client_id)
+    const existing = entries.find((e) => e.key === key)
+    if (!existing) return entries
+    if (existing.kind === 'create' && existing.attempted) {
+      if (existing.cancelled) return entries
+      const { error: _error, ...rest } = existing
+      return entries.map((e) => (e.key === key ? { ...rest, cancelled: true, rev: existing.rev + 1 } : e))
+    }
+    return withoutKey(entries, key)
   }
   const key = serverKey(ref.id)
   return [...withoutKey(entries, key), { kind: 'delete', key, id: ref.id, rev: nextRev(entries, key) }]
@@ -111,6 +148,13 @@ export function queueDelete(entries: OutboxEntry[], ref: EventRef): OutboxEntry[
 /** Drop a pending change and go back to what the server has (used to discard a failed entry). */
 export function discardEntry(entries: OutboxEntry[], key: string): OutboxEntry[] {
   return withoutKey(entries, key)
+}
+
+/** Record that a create is about to be sent. Not a user change, so the rev stays the same. */
+export function markAttempted(entries: OutboxEntry[], key: string): OutboxEntry[] {
+  const entry = entries.find((e) => e.key === key)
+  if (!entry || entry.kind !== 'create' || entry.attempted) return entries
+  return entries.map((e) => (e.key === key ? { ...entry, attempted: true } : e))
 }
 
 export function markFailed(entries: OutboxEntry[], key: string, rev: number, error: string): OutboxEntry[] {
@@ -145,11 +189,17 @@ export function resolveEntry(
 
   if (sent.kind === 'create') {
     if (!current) {
-      // Deleted on this device while the create was in flight: the event now exists on the
+      // The outbox was cleared while the create was in flight: the event now exists on the
       // server, so it needs a real delete.
       return saved ? queueDelete(entries, { id: saved.id, client_id: null }) : entries
     }
-    if (current.rev !== sent.rev && current.kind === 'create' && saved) {
+    if (current.kind !== 'create') return entries
+    // We sent a delete-by-client_id for a cancelled create: done unless something changed since.
+    if (sent.cancelled) return current.rev === sent.rev ? withoutKey(entries, sent.key) : entries
+    // Deleted while the create was in flight: it landed, so the cancelled entry stays queued and
+    // the next pass deletes it from the server.
+    if (current.cancelled) return entries
+    if (current.rev !== sent.rev && saved) {
       // Edited while in flight: the create landed with the old values, so follow up with an update.
       return [
         ...withoutKey(entries, sent.key),
@@ -226,6 +276,7 @@ export function mergeEvents(server: TimeEvent[], entries: OutboxEntry[], range?:
       }
       if (inRange(event.start_time, range)) result.push(event)
     } else if (e.kind === 'create') {
+      if (e.cancelled) continue // deleted by the user; only waiting to be removed from the server
       const event: ViewEvent = {
         id: tempId(e.client_id),
         description: e.input.description,

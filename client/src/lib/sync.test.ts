@@ -17,7 +17,8 @@ console.warn = () => {}
 type Call = { method: string; path: string; body?: unknown }
 let calls: Call[] = []
 /** Decides the response for each request. Return a number for an empty response with that status. */
-let handler: (call: Call) => Response | number | 'network-error'
+type Result = Response | number | 'network-error'
+let handler: (call: Call) => Result | Promise<Result>
 
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
   const call: Call = {
@@ -26,7 +27,7 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
     body: init?.body ? JSON.parse(String(init.body)) : undefined,
   }
   calls.push(call)
-  const result = handler(call)
+  const result = await handler(call)
   if (result === 'network-error') throw new TypeError('Failed to fetch')
   if (typeof result === 'number') {
     if (result === 204) return new Response(null, { status: 204 })
@@ -37,8 +38,6 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
 
 const { outbox } = await import('./outbox.ts')
 const { requestSync } = await import('./sync.ts')
-const { UnauthorizedError } = await import('./api.ts')
-void UnauthorizedError
 
 const ok = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -142,6 +141,14 @@ describe('sync', () => {
     assert.equal(store.has('time-tracker-token'), false, 'the stale token is cleared so the login form shows')
   })
 
+  it('retries, and does not flag, a 403 or other unexpected status', async () => {
+    outbox.create(input())
+    handler = (call) => (call.method === 'GET' ? ok([]) : 403)
+    await requestSync(queryClient)
+    assert.equal(outbox.getAll().length, 1)
+    assert.equal(outbox.getAll()[0].error, undefined)
+  })
+
   it('flags an entry the server rejects and carries on with the rest', async () => {
     outbox.create(input('bad'))
     outbox.create(input('good'))
@@ -189,5 +196,64 @@ describe('sync', () => {
     await requestSync(queryClient)
     assert.equal((writes()[0].body as { client_id: string }).client_id, client_id)
     assert.equal(outbox.getAll().length, 0)
+  })
+})
+
+describe('creates the server may already have', () => {
+  it('saves that a create was attempted before sending it', async () => {
+    outbox.create(input())
+    let attemptedWhenSent: boolean | undefined
+    handler = (call) => {
+      if (call.method === 'POST') attemptedWhenSent = (outbox.getAll()[0] as { attempted?: boolean }).attempted
+      return call.method === 'GET' ? ok([]) : ok(serverEvent(50), 201)
+    }
+    await requestSync(queryClient)
+    assert.equal(attemptedWhenSent, true)
+  })
+
+  it('deleting an event whose create was sent but never confirmed removes it from the server by client_id', async () => {
+    const client_id = outbox.create(input())
+    handler = (call) => (call.method === 'GET' ? ok([]) : 'network-error') // the create may have landed
+    await requestSync(queryClient)
+    assert.equal(outbox.getAll().length, 1)
+
+    assert.equal(outbox.remove({ id: -1, client_id }), true)
+    handler = (call) => (call.method === 'GET' ? ok([]) : 204)
+    calls = []
+    await requestSync(queryClient)
+    assert.deepEqual(writes().map((c) => `${c.method} ${c.path}`), [`DELETE /events/by-client/${client_id}`])
+    assert.equal(outbox.getAll().length, 0)
+  })
+
+  it('an event created and deleted before any attempt never reaches the server', async () => {
+    const client_id = outbox.create(input())
+    outbox.remove({ id: -1, client_id })
+    await requestSync(queryClient)
+    assert.equal(calls.length, 0)
+  })
+
+  it('sends the latest values when a create is retried after an edit', async () => {
+    const client_id = outbox.create(input('first'))
+    handler = (call) => (call.method === 'GET' ? ok([]) : 'network-error')
+    await requestSync(queryClient)
+    outbox.edit({ id: -1, client_id }, input('edited after the lost response'), 'manual')
+    handler = (call) => (call.method === 'GET' ? ok([]) : ok(serverEvent(50, client_id), 201))
+    calls = []
+    await requestSync(queryClient)
+    assert.equal((writes()[0].body as { description: string }).description, 'edited after the lost response')
+    assert.equal(outbox.getAll().length, 0)
+  })
+})
+
+describe('signing out during a sync', () => {
+  it('does not put anything back into the cleared outbox or refetch data', async () => {
+    outbox.create(input())
+    handler = async (call) => {
+      if (call.method === 'POST') await outbox.clear() // the user signs out while the request is out
+      return call.method === 'GET' ? ok([]) : ok(serverEvent(50), 201)
+    }
+    await requestSync(queryClient)
+    assert.equal(outbox.getAll().length, 0, 'no delete entry was queued for the event that landed')
+    assert.equal(calls.filter((c) => c.method === 'GET').length, 0, 'no data was refetched after sign-out')
   })
 })

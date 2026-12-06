@@ -22,9 +22,13 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   // Bump this to throw away everyone's saved data after a change to its shape.
   buster: 'v1',
   dehydrateOptions: {
-    // Only data worth having offline. Not the login check, and never AI answers.
-    shouldDehydrateQuery: (query) =>
-      query.state.status === 'success' &&
-      (query.queryKey[0] === 'events' || query.queryKey[0] === 'categories'),
+    // Only what offline needs: the full event list (every day is served from it) and the
+    // categories. Not the per-day queries (they would just duplicate it), the login check, or
+    // AI answers.
+    shouldDehydrateQuery: (query) => {
+      if (query.state.status !== 'success') return false
+      const [kind, scope] = query.queryKey
+      return kind === 'categories' || (kind === 'events' && scope === 'all')
+    },
   },
 }

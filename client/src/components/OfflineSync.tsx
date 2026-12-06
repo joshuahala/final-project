@@ -39,6 +39,23 @@ export function OfflineSync() {
     })
   }, [online, queryClient])
 
+  // Ask the browser not to clear this site's saved data when it is short on space (Safari is
+  // otherwise free to drop it, and with it any changes that haven't synced yet).
+  useEffect(() => {
+    void navigator.storage?.persist?.()
+  }, [])
+
+  // Another tab (or the installed app) changed the outbox: sync if it left work, and refresh our
+  // data, because it may just have confirmed changes that our copy of the events doesn't have.
+  useEffect(
+    () =>
+      outbox.subscribeRemote(() => {
+        void queryClient.invalidateQueries({ queryKey: ['events'] })
+        void requestSync(queryClient)
+      }),
+    [queryClient],
+  )
+
   useEffect(() => {
     function onVisible() {
       if (document.visibilityState === 'visible') void requestSync(queryClient)

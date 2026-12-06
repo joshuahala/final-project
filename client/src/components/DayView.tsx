@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { EventForm } from '@/components/EventForm'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { type Category } from '@/lib/api'
-import { type ViewEvent } from '@/lib/outboxLogic'
+import { SyncBadge } from '@/components/SyncBadge'
+import { eventIdentity, type ViewEvent } from '@/lib/outboxLogic'
 import { categoryStyle } from '@/lib/categories'
 import { formatDuration, nowRounded } from '@/lib/time'
 import { useDayData } from '@/lib/useDayData'
@@ -26,10 +27,15 @@ export function DayView({
   heading?: ReactNode
 }) {
   const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<ViewEvent | null>(null)
+  // The event being edited as it was when the form opened. The form itself gets the live version
+  // (looked up below), because a sync can replace a pending event with the server's copy, with a
+  // different id, while the form is open.
+  const [opened, setOpened] = useState<ViewEvent | null>(null)
   const [defaultStart, setDefaultStart] = useState(() => nowRounded())
 
   const { categories, categoryById, events, totalMinutes, eventsQuery, hasData, offlineUncached } = useDayData(day)
+
+  const editing = opened ? (events.find((e) => eventIdentity(e) === eventIdentity(opened)) ?? opened) : null
 
   // Suggest starting where the last event ended. Otherwise the current time (today) or 9:00.
   function suggestedStart(): Date {
@@ -42,13 +48,13 @@ export function DayView({
   }
 
   function openNew() {
-    setEditing(null)
+    setOpened(null)
     setDefaultStart(suggestedStart())
     setFormOpen(true)
   }
 
   function openEdit(event: ViewEvent) {
-    setEditing(event)
+    setOpened(event)
     setFormOpen(true)
   }
 
@@ -129,23 +135,6 @@ export function DayView({
         defaultStart={defaultStart}
       />
     </div>
-  )
-}
-
-/** Marks an event that hasn't reached the server yet, or that the server refused. */
-export function SyncBadge({ event }: { event: ViewEvent }) {
-  if (event.syncState === 'synced') return null
-  const failed = event.syncState === 'failed'
-  return (
-    <span
-      title={failed ? event.syncError : 'Saved on this device, waiting to sync'}
-      className={cn(
-        'shrink-0 rounded px-1 text-[10px] font-normal',
-        failed ? 'bg-destructive/10 text-destructive' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
-      )}
-    >
-      {failed ? 'Not saved' : 'Not synced'}
-    </span>
   )
 }
 

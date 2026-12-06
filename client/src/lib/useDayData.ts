@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { addDays } from 'date-fns'
 import { api, type TimeEvent } from '@/lib/api'
+import { pickDayEvents } from '@/lib/dayEvents'
 import { fetchAllEvents } from '@/lib/eventStats'
 import { useOutbox } from '@/lib/outbox'
 import { mergeEvents } from '@/lib/outboxLogic'
@@ -28,18 +29,18 @@ export function useDayData(day: Date) {
   const allQuery = useQuery({ queryKey: ['events', 'all'], queryFn: fetchAllEvents, enabled: false })
   const outbox = useOutbox()
 
-  const server: TimeEvent[] | undefined = useMemo(() => {
-    const start = new Date(from).getTime()
-    const end = new Date(to).getTime()
-    const fromAll =
-      allQuery.data && (!eventsQuery.data || allQuery.dataUpdatedAt > eventsQuery.dataUpdatedAt)
-        ? allQuery.data.filter((e) => {
-            const t = new Date(e.start_time).getTime()
-            return t >= start && t < end
-          })
-        : undefined
-    return fromAll ?? eventsQuery.data
-  }, [allQuery.data, allQuery.dataUpdatedAt, eventsQuery.data, eventsQuery.dataUpdatedAt, from, to])
+  const server: TimeEvent[] | undefined = useMemo(
+    () =>
+      pickDayEvents({
+        all: allQuery.data,
+        allUpdatedAt: allQuery.dataUpdatedAt,
+        day: eventsQuery.data,
+        dayUpdatedAt: eventsQuery.dataUpdatedAt,
+        from,
+        to,
+      }),
+    [allQuery.data, allQuery.dataUpdatedAt, eventsQuery.data, eventsQuery.dataUpdatedAt, from, to],
+  )
 
   const events = useMemo(
     () =>

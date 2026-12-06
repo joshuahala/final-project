@@ -15,12 +15,14 @@ import {
 } from '@/components/ui/dialog'
 import { type Category } from '@/lib/api'
 import { outbox } from '@/lib/outbox'
-import { entryKeyFor, type ViewEvent } from '@/lib/outboxLogic'
+import { entryKeyFor, eventIdentity, type ViewEvent } from '@/lib/outboxLogic'
 import { requestSync } from '@/lib/sync'
 import { useOnline } from '@/lib/useOnline'
 import { categoryStyle } from '@/lib/categories'
 import { cn } from '@/lib/utils'
 import { formatDuration, fromInputs, toDateInput, toTimeInput } from '@/lib/time'
+
+const CHANGED_UNDER_YOU = 'This event changed while the form was open. Close it and open the event again.'
 
 type Props = {
   open: boolean
@@ -38,7 +40,7 @@ export function EventForm(props: Props) {
       <DialogContent>
         {/* Remount the inner form each time so its state resets. */}
         {props.open && (
-          <FormBody key={props.event?.id ?? 'new'} {...props} />
+          <FormBody key={props.event ? eventIdentity(props.event) : 'new'} {...props} />
         )}
       </DialogContent>
     </Dialog>
@@ -84,14 +86,17 @@ function FormBody({ onOpenChange, categories, event, defaultStart }: Props) {
       end_time: endDate.toISOString(),
       category_id: categoryId!,
     }
-    if (event && ref) outbox.edit(ref, input, event.source)
-    else outbox.create(input)
+    if (event && ref) {
+      if (!outbox.edit(ref, input, event.source)) return setError(CHANGED_UNDER_YOU)
+    } else {
+      outbox.create(input)
+    }
     afterChange(event ? 'Event updated' : 'Event added')
   }
 
   function remove() {
     if (!ref) return
-    outbox.remove(ref)
+    if (!outbox.remove(ref)) return setError(CHANGED_UNDER_YOU)
     afterChange('Event deleted')
   }
 

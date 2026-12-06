@@ -167,22 +167,14 @@ api.post("/events", async (req, res) => {
     return res.status(400).json({ error: validationMessage(parsed.error) });
   }
 
-  const { data, error } = await supabase
-    .from("event")
-    .insert(withDuration(parsed.data))
-    .select()
-    .single();
+  // With a client_id this is "create, or update the event that already has this client_id".
+  // A retry (e.g. the first response was lost) therefore never duplicates, and an edit made
+  // between the attempts is not thrown away: the latest values win.
+  const row = withDuration(parsed.data);
+  const { data, error } = parsed.data.client_id
+    ? await supabase.from("event").upsert(row, { onConflict: "client_id" }).select().single()
+    : await supabase.from("event").insert(row).select().single();
   if (error) {
-    // Same client_id already saved: this is a retry, so hand back the existing event.
-    if (isPgError(error, "23505") && parsed.data.client_id) {
-      const existing = await supabase
-        .from("event")
-        .select()
-        .eq("client_id", parsed.data.client_id)
-        .maybeSingle();
-      if (existing.data) return res.status(200).json(existing.data);
-      if (existing.error) return res.status(500).json({ error: existing.error.message });
-    }
     // A client error, not a server one, so a queued offline change is flagged instead of retried forever.
     if (isPgError(error, "23503")) return res.status(400).json({ error: "That category no longer exists" });
     return res.status(500).json({ error: error.message });
@@ -229,6 +221,17 @@ api.put("/events/:id", async (req, res) => {
   }
   if (!data) return res.status(404).json({ error: "Event not found" });
   res.json(data);
+});
+
+// Removes the event created with this client_id. Used when an event is deleted on a device
+// before it learned whether the create reached the server. Succeeds whether or not it exists.
+api.delete("/events/by-client/:clientId", async (req, res) => {
+  const clientId = z.string().uuid().safeParse(req.params.clientId);
+  if (!clientId.success) return res.status(400).json({ error: "Invalid id" });
+
+  const { error } = await supabase.from("event").delete().eq("client_id", clientId.data);
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(204).end();
 });
 
 api.delete("/events/:id", async (req, res) => {

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { EventInput, TimeEvent } from './api.ts'
 import {
+  eventIdentity,
+  markAttempted,
   mergeEvents,
   nextEntries,
   markFailed,
@@ -202,5 +204,74 @@ describe('mergeEvents', () => {
     const merged = mergeEvents([serverEvent({ id: 10 })], d)
     assert.equal(merged.length, 1)
     matches(merged[0], { id: 10, syncState: 'failed' })
+  })
+})
+
+describe('deleting a create that may already be on the server', () => {
+  const ref = { id: tempId(CID), client_id: CID }
+
+  it('keeps the entry as cancelled once the create has been attempted', () => {
+    let q = markAttempted(queueCreate([], input(), CID), `c:${CID}`)
+    q = queueDelete(q, ref)
+    assert.equal(q.length, 1)
+    matches(q[0], { kind: 'create', cancelled: true, attempted: true, rev: 2 })
+  })
+
+  it('still forgets a create that was never attempted', () => {
+    assert.deepEqual(queueDelete(queueCreate([], input(), CID), ref), [])
+  })
+
+  it('hides a cancelled create, and the server copy of it if the server has one', () => {
+    let q = markAttempted(queueCreate([], input(), CID), `c:${CID}`)
+    q = queueDelete(q, ref)
+    assert.deepEqual(mergeEvents([], q), [])
+    assert.deepEqual(mergeEvents([serverEvent({ id: 50, client_id: CID })], q), [])
+  })
+
+  it('ignores edits to a cancelled create', () => {
+    let q = markAttempted(queueCreate([], input(), CID), `c:${CID}`)
+    q = queueDelete(q, ref)
+    assert.equal(queueEdit(q, ref, input({ description: 'x' }), 'manual'), q)
+  })
+
+  it('keeps the attempted flag when a pending create is edited', () => {
+    let q = markAttempted(queueCreate([], input(), CID), `c:${CID}`)
+    q = queueEdit(q, ref, input({ description: 'Study more' }), 'manual')
+    matches(q[0], { attempted: true, rev: 2 })
+  })
+
+  it('a cancelled create sent as a delete is removed once the server accepts it', () => {
+    let q = markAttempted(queueCreate([], input(), CID), `c:${CID}`)
+    q = queueDelete(q, ref)
+    assert.deepEqual(resolveEntry(q, q[0], null), [])
+  })
+
+  it('a create deleted while in flight stays queued so the next pass deletes it from the server', () => {
+    const attempted = markAttempted(queueCreate([], input(), CID), `c:${CID}`)
+    const sent = attempted[0]
+    const cancelled = queueDelete(attempted, ref)
+    assert.equal(resolveEntry(cancelled, sent, { id: 50, source: 'manual' }), cancelled)
+  })
+
+  it('markAttempted does not change the rev', () => {
+    const q = queueCreate([], input(), CID)
+    assert.equal(markAttempted(q, `c:${CID}`)[0].rev, q[0].rev)
+  })
+})
+
+describe('stale references', () => {
+  it('edit and delete report no change for a pending create that is no longer queued', () => {
+    // The sync confirmed the create and cleared it, but a form still holds the temporary id.
+    const gone: OutboxEntry[] = []
+    const ref = { id: tempId(CID), client_id: CID }
+    assert.equal(queueEdit(gone, ref, input(), 'manual'), gone)
+    assert.equal(queueDelete(gone, ref), gone)
+  })
+
+  it('eventIdentity is the same for a pending event and its confirmed version', () => {
+    const pending = mergeEvents([], queueCreate([], input(), CID))[0]
+    const confirmed = serverEvent({ id: 50, client_id: CID })
+    assert.equal(eventIdentity(pending), eventIdentity(confirmed))
+    assert.equal(eventIdentity(serverEvent({ id: 7 })), 'id:7')
   })
 })

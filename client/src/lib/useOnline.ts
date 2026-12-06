@@ -8,3 +8,12 @@ export function useOnline(): boolean {
     () => onlineManager.isOnline(),
   )
 }
+
+/**
+ * TanStack Query assumes it is online until it hears an "offline" event, which never comes if
+ * the app is opened while already offline. Start from what the browser says instead, so an
+ * offline start behaves like going offline later.
+ */
+export function syncOnlineState() {
+  if (typeof navigator !== 'undefined') onlineManager.setOnline(navigator.onLine)
+}

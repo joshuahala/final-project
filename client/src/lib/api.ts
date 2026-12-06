@@ -124,4 +124,7 @@ export const api = {
   askQuestion: (input: { question: string; today: string; timezone: string }) =>
     request<AskResponse>('/ai/ask', { method: 'POST', body: JSON.stringify(input) }),
   deleteEvent: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
+  /** Removes the event created with this client_id, if there is one. Succeeds either way. */
+  deleteEventByClientId: (clientId: string) =>
+    request<void>(`/events/by-client/${clientId}`, { method: 'DELETE' }),
 }
