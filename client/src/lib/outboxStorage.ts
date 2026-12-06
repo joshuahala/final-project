@@ -11,8 +11,8 @@ export type OutboxStorage = {
   write(changes: { set: OutboxEntry[]; remove: string[] }): Promise<void>
   /** Tell other tabs that the saved outbox changed. */
   notifyChange(): void
-  /** Called when another tab changed the saved outbox. Returns a function that stops listening. */
-  onRemoteChange(listener: () => void): () => void
+  /** Called when another tab changed the saved outbox. */
+  onRemoteChange(listener: () => void): void
 }
 
 /** IndexedDB, with a BroadcastChannel to keep other tabs and the installed app in step. */
@@ -42,11 +42,7 @@ export function createIdbStorage(): OutboxStorage {
       getChannel()?.postMessage('changed')
     },
     onRemoteChange(listener) {
-      const c = getChannel()
-      if (!c) return () => {}
-      const handler = () => listener()
-      c.addEventListener('message', handler)
-      return () => c.removeEventListener('message', handler)
+      getChannel()?.addEventListener('message', () => listener())
     },
   }
 }

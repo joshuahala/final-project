@@ -123,14 +123,6 @@ describe('sync', () => {
     assert.equal(writes().length, 2)
   })
 
-  it('retries later after a server error without flagging the entry', async () => {
-    outbox.create(input())
-    handler = () => 503
-    await requestSync(queryClient)
-    assert.equal(outbox.getAll().length, 1)
-    assert.equal(outbox.getAll()[0].error, undefined)
-  })
-
   it('keeps entries when the login has expired', async () => {
     store.set('time-tracker-token', 'old')
     outbox.create(input())
@@ -141,13 +133,15 @@ describe('sync', () => {
     assert.equal(store.has('time-tracker-token'), false, 'the stale token is cleared so the login form shows')
   })
 
-  it('retries, and does not flag, a 403 or other unexpected status', async () => {
-    outbox.create(input())
-    handler = (call) => (call.method === 'GET' ? ok([]) : 403)
-    await requestSync(queryClient)
-    assert.equal(outbox.getAll().length, 1)
-    assert.equal(outbox.getAll()[0].error, undefined)
-  })
+  for (const status of [503, 403]) {
+    it(`retries later, without flagging the entry, after a ${status}`, async () => {
+      outbox.create(input())
+      handler = (call) => (call.method === 'GET' ? ok([]) : status)
+      await requestSync(queryClient)
+      assert.equal(outbox.getAll().length, 1)
+      assert.equal(outbox.getAll()[0].error, undefined)
+    })
+  }
 
   it('flags an entry the server rejects and carries on with the rest', async () => {
     outbox.create(input('bad'))

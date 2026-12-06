@@ -12,6 +12,7 @@ import {
   type EventRef,
   type OutboxEntry,
 } from '@/lib/outboxLogic'
+import { createListeners } from '@/lib/listeners'
 import { createIdbStorage, type OutboxStorage } from '@/lib/outboxStorage'
 
 /**
@@ -30,8 +31,8 @@ export function createOutbox(storage: OutboxStorage) {
   let localVersion = 0
   let loadPromise: Promise<void> | null = null
   let writeChain: Promise<void> = Promise.resolve()
-  const listeners = new Set<() => void>()
-  const remoteListeners = new Set<() => void>()
+  const local = createListeners()
+  const remote = createListeners()
 
   const warn = (what: string) => (e: unknown) => console.warn(what, e)
 
@@ -52,7 +53,7 @@ export function createOutbox(storage: OutboxStorage) {
     entries = next
     localVersion++
     if (set.length || remove.length) persist({ set, remove })
-    listeners.forEach((l) => l())
+    local.emit()
     return true
   }
 
@@ -63,7 +64,7 @@ export function createOutbox(storage: OutboxStorage) {
       .then((saved) => {
         const inMemory = new Set(entries.map((e) => e.key))
         entries = [...saved.filter((s) => !inMemory.has(s.key)), ...entries]
-        listeners.forEach((l) => l())
+        local.emit()
       })
       .catch((e) => {
         loadPromise = null
@@ -81,8 +82,8 @@ export function createOutbox(storage: OutboxStorage) {
         const saved = await storage.loadAll()
         if (version === localVersion) {
           entries = saved
-          listeners.forEach((l) => l())
-          remoteListeners.forEach((l) => l())
+          local.emit()
+          remote.emit()
           return
         }
         // Something changed here while reading; read again so it isn't overwritten.
@@ -98,17 +99,9 @@ export function createOutbox(storage: OutboxStorage) {
     load,
     getAll: () => entries,
     getEpoch: () => epoch,
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    subscribe: local.subscribe,
     /** Called when another tab changed the outbox (e.g. to sync, or to refresh data it confirmed). */
-    subscribeRemote(listener: () => void) {
-      remoteListeners.add(listener)
-      return () => {
-        remoteListeners.delete(listener)
-      }
-    },
+    subscribeRemote: remote.subscribe,
 
     /** Queue a new event. Returns the id used to track it. */
     create(input: EventInput): string {
@@ -156,9 +149,6 @@ export function createOutbox(storage: OutboxStorage) {
 export type Outbox = ReturnType<typeof createOutbox>
 
 export const outbox: Outbox = createOutbox(createIdbStorage())
-
-/** Waits until pending changes have been read from this device. */
-export const loadOutbox = () => outbox.load()
 
 /** The pending changes, re-rendering when they change. */
 export function useOutbox(): OutboxEntry[] {

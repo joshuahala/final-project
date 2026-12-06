@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CloudUpload, Loader2, WifiOff } from 'lucide-react'
 import { api } from '@/lib/api'
 import { fetchAllEvents } from '@/lib/eventStats'
-import { countByState, loadOutbox, outbox, useOutbox } from '@/lib/outbox'
+import { countByState, outbox, useOutbox } from '@/lib/outbox'
 import { requestSync, useSyncStatus } from '@/lib/sync'
 import { useOnline } from '@/lib/useOnline'
 
@@ -12,7 +12,7 @@ export function OutboxReady({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     let cancelled = false
-    loadOutbox().then(() => !cancelled && setReady(true))
+    outbox.load().then(() => !cancelled && setReady(true))
     return () => {
       cancelled = true
     }
