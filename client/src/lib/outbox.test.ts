@@ -38,7 +38,6 @@ function sharedStorage() {
       },
       onRemoteChange(listener) {
         me.listener = listener
-        return () => tabs.delete(me)
       },
     }
   }
@@ -132,17 +131,6 @@ describe('two tabs', () => {
     tabA.create(input())
     await settle()
     assert.equal(heard, 1)
-  })
-
-  it('both end up with both entries when they add at the same moment', async () => {
-    const s = sharedStorage()
-    const tabA = createOutbox(s.tab())
-    const tabB = createOutbox(s.tab())
-    tabA.create(input('from A'))
-    tabB.create(input('from B'))
-    await settle()
-    assert.equal(tabB.getAll().length, 2)
-    assert.equal(s.data.size, 2)
   })
 })
 

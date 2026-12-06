@@ -57,7 +57,7 @@ export function tempId(client_id: string): number {
   return -(n + 1)
 }
 
-export function isLocalOnly(event: Pick<TimeEvent, 'id'>): boolean {
+function isLocalOnly(event: Pick<TimeEvent, 'id'>): boolean {
   return event.id < 0
 }
 
@@ -76,6 +76,19 @@ export function entryKeyFor(ref: EventRef): string {
 
 function withoutKey(entries: OutboxEntry[], key: string): OutboxEntry[] {
   return entries.filter((e) => e.key !== key)
+}
+
+/** The entry minus its failure flag (editing or retrying gives the server another chance). */
+function withoutError<T extends OutboxEntry>(entry: T): T {
+  const { error: _error, ...rest } = entry
+  return rest as T
+}
+
+/** The create entry for an event that only exists on this device. */
+function pendingCreate(entries: OutboxEntry[], ref: EventRef): CreateEntry | undefined {
+  const id = ref.client_id
+  const entry = id ? entries.find((e) => e.key === createKey(id)) : undefined
+  return entry?.kind === 'create' ? entry : undefined
 }
 
 function nextRev(entries: OutboxEntry[], key: string): number {
@@ -98,23 +111,10 @@ export function queueEdit(
   source: TimeEvent['source'],
 ): OutboxEntry[] {
   if (isLocalOnly(ref)) {
-    const client_id = ref.client_id
-    if (!client_id) return entries
-    const key = createKey(client_id)
-    const existing = entries.find((e) => e.key === key)
-    if (!existing || existing.kind !== 'create' || existing.cancelled) return entries
-    return entries.map((e) =>
-      e.key === key
-        ? {
-            kind: 'create',
-            key,
-            client_id,
-            input: { ...input, client_id },
-            rev: e.rev + 1,
-            ...(existing.attempted ? { attempted: true } : {}),
-          }
-        : e,
-    )
+    const create = pendingCreate(entries, ref)
+    if (!create || create.cancelled) return entries
+    const edited = { ...withoutError(create), input: { ...input, client_id: create.client_id }, rev: create.rev + 1 }
+    return entries.map((e) => (e === create ? edited : e))
   }
   const key = serverKey(ref.id)
   return [
@@ -130,16 +130,12 @@ export function queueEdit(
  */
 export function queueDelete(entries: OutboxEntry[], ref: EventRef): OutboxEntry[] {
   if (isLocalOnly(ref)) {
-    if (!ref.client_id) return entries
-    const key = createKey(ref.client_id)
-    const existing = entries.find((e) => e.key === key)
-    if (!existing) return entries
-    if (existing.kind === 'create' && existing.attempted) {
-      if (existing.cancelled) return entries
-      const { error: _error, ...rest } = existing
-      return entries.map((e) => (e.key === key ? { ...rest, cancelled: true, rev: existing.rev + 1 } : e))
-    }
-    return withoutKey(entries, key)
+    const create = pendingCreate(entries, ref)
+    if (!create) return entries
+    if (!create.attempted) return withoutKey(entries, create.key)
+    if (create.cancelled) return entries
+    const cancelled = { ...withoutError(create), cancelled: true, rev: create.rev + 1 }
+    return entries.map((e) => (e === create ? cancelled : e))
   }
   const key = serverKey(ref.id)
   return [...withoutKey(entries, key), { kind: 'delete', key, id: ref.id, rev: nextRev(entries, key) }]
@@ -163,11 +159,7 @@ export function markFailed(entries: OutboxEntry[], key: string, rev: number, err
 
 /** Clear failure flags so the entries are tried again. */
 export function retryFailed(entries: OutboxEntry[]): OutboxEntry[] {
-  return entries.map((e) => {
-    if (!e.error) return e
-    const { error: _error, ...rest } = e
-    return rest as OutboxEntry
-  })
+  return entries.map((e) => (e.error ? withoutError(e) : e))
 }
 
 /** Creates first, then updates, then deletes. Entries that failed are skipped. */
@@ -236,65 +228,47 @@ function stateOf(entry: OutboxEntry): Pick<ViewEvent, 'syncState' | 'syncError'>
   return entry.error ? { syncState: 'failed', syncError: entry.error } : { syncState: 'pending' }
 }
 
+/** How a create or update entry looks in the app. `base` is the server's copy of an updated event. */
+function viewOf(entry: CreateEntry | UpdateEntry, base?: TimeEvent): ViewEvent {
+  const isCreate = entry.kind === 'create'
+  return {
+    id: isCreate ? tempId(entry.client_id) : entry.id,
+    description: entry.input.description,
+    start_time: entry.input.start_time,
+    end_time: entry.input.end_time,
+    duration: minutesBetween(entry.input.start_time, entry.input.end_time),
+    category_id: entry.input.category_id,
+    source: isCreate ? 'manual' : (base?.source ?? entry.source),
+    client_id: isCreate ? entry.client_id : (base?.client_id ?? null),
+    ...stateOf(entry),
+  }
+}
+
 /**
  * The server's events with the outbox applied: deleted events are hidden, edited ones show their
  * new values, and events created on this device are added. If `range` is given, only events
  * starting inside it are returned (an edit can move an event into or out of the range).
  */
 export function mergeEvents(server: TimeEvent[], entries: OutboxEntry[], range?: Range): ViewEvent[] {
-  const pendingCreates = new Set(
-    entries.flatMap((e) => (e.kind === 'create' ? [e.client_id] : [])),
-  )
-  const deleted = new Set(entries.flatMap((e) => (e.kind === 'delete' ? [e.id] : [])))
-  const updates = new Map(
-    entries.flatMap((e) => (e.kind === 'update' ? [[e.id, e] as const] : [])),
-  )
+  const pendingCreates = new Set(entries.flatMap((e) => (e.kind === 'create' ? [e.client_id] : [])))
+  // Events with an entry are shown from the entry below (or hidden, for deletes).
+  const touched = new Set(entries.flatMap((e) => (e.kind === 'create' ? [] : [e.id])))
   const serverById = new Map(server.map((s) => [s.id, s]))
 
-  const result: ViewEvent[] = []
-
-  for (const s of server) {
-    if (deleted.has(s.id) || updates.has(s.id)) continue
-    // The server already has this create (e.g. the response was lost): don't show it twice.
-    if (s.client_id && pendingCreates.has(s.client_id)) continue
-    result.push({ ...s, syncState: 'synced' })
-  }
+  const result: ViewEvent[] = server
+    // If the server already has a pending create (the response was lost), don't show it twice.
+    .filter((s) => !touched.has(s.id) && !(s.client_id && pendingCreates.has(s.client_id)))
+    .map((s) => ({ ...s, syncState: 'synced' }))
 
   for (const e of entries) {
-    if (e.kind === 'update') {
-      const base = serverById.get(e.id)
-      const event: ViewEvent = {
-        id: e.id,
-        description: e.input.description,
-        start_time: e.input.start_time,
-        end_time: e.input.end_time,
-        duration: minutesBetween(e.input.start_time, e.input.end_time),
-        category_id: e.input.category_id,
-        source: base?.source ?? e.source,
-        client_id: base?.client_id ?? null,
-        ...stateOf(e),
-      }
-      if (inRange(event.start_time, range)) result.push(event)
-    } else if (e.kind === 'create') {
-      if (e.cancelled) continue // deleted by the user; only waiting to be removed from the server
-      const event: ViewEvent = {
-        id: tempId(e.client_id),
-        description: e.input.description,
-        start_time: e.input.start_time,
-        end_time: e.input.end_time,
-        duration: minutesBetween(e.input.start_time, e.input.end_time),
-        category_id: e.input.category_id,
-        source: 'manual',
-        client_id: e.client_id,
-        ...stateOf(e),
-      }
-      if (inRange(event.start_time, range)) result.push(event)
-    } else if (e.error) {
+    if (e.kind === 'delete') {
       // A delete the server refused: show the event again, flagged, so it can be retried or kept.
       const base = serverById.get(e.id)
-      if (base) result.push({ ...base, syncState: 'failed', syncError: e.error })
+      if (e.error && base) result.push({ ...base, syncState: 'failed', syncError: e.error })
+    } else if (!(e.kind === 'create' && e.cancelled)) {
+      const event = viewOf(e, e.kind === 'update' ? serverById.get(e.id) : undefined)
+      if (inRange(event.start_time, range)) result.push(event)
     }
   }
-
   return result
 }

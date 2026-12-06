@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { onlineManager, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError, UnauthorizedError, type TimeEvent } from '@/lib/api'
 import { fetchAllEvents } from '@/lib/eventStats'
+import { createListeners } from '@/lib/listeners'
 import { outbox } from '@/lib/outbox'
 import { nextEntries, type OutboxEntry } from '@/lib/outboxLogic'
 
@@ -24,23 +25,16 @@ import { nextEntries, type OutboxEntry } from '@/lib/outboxLogic'
 type Status = { syncing: boolean; networkError: boolean; needsLogin: boolean }
 
 let status: Status = { syncing: false, networkError: false, needsLogin: false }
-const listeners = new Set<() => void>()
+const listeners = createListeners()
 
 function setStatus(patch: Partial<Status>) {
-  const next = { ...status, ...patch }
-  if (next.syncing === status.syncing && next.networkError === status.networkError && next.needsLogin === status.needsLogin) return
-  status = next
-  listeners.forEach((l) => l())
+  if (Object.entries(patch).every(([key, value]) => status[key as keyof Status] === value)) return
+  status = { ...status, ...patch }
+  listeners.emit()
 }
 
 export function useSyncStatus(): Status {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => status,
-  )
+  return useSyncExternalStore(listeners.subscribe, () => status)
 }
 
 async function send(entry: OutboxEntry): Promise<TimeEvent | null> {
