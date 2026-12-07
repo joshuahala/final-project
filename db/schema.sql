@@ -68,42 +68,37 @@ alter table category enable row level security;
 alter table event enable row level security;
 
 -- ---------------------------------------------------------------------------
--- AI querying ("Ask" page). The model writes SQL; this runs it safely:
---   * as a role that can only SELECT from event and category
---   * with a 5 second timeout and a 200 row cap
--- Run this block in the Supabase SQL Editor.
+-- AI querying ("Ask" page). The model writes SQL, so isolation is by privilege, not by trust:
+--   * The server connects as `ai_runner`, a login with no table access. It can only call
+--     ai_prepare(uid) and switch into `ai_reader`.
+--   * ai_prepare copies ONE user's rows into temp tables named event and category (dropped at
+--     commit) and lets ai_reader read them. ai_reader has no grants on any real table.
+--   * The server then runs the model's SELECT as ai_reader, read-only, with a timeout and row cap.
+-- Set the login's password separately (never in a migration):
+--   alter role ai_runner with password '...';
+-- and give the server AI_DATABASE_URL (see .env.example).
 -- ---------------------------------------------------------------------------
 do $$ begin
-  if not exists (select 1 from pg_roles where rolname = 'ai_readonly') then
-    create role ai_readonly nologin;
-  end if;
+  if not exists (select 1 from pg_roles where rolname = 'ai_reader') then create role ai_reader nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'ai_runner') then create role ai_runner login connection limit 20; end if;
 end $$;
 
-grant ai_readonly to service_role;  -- lets the server's role switch into it
-grant usage on schema public to ai_readonly;
-grant select on event, category to ai_readonly;
+grant ai_reader to ai_runner;
+alter role ai_runner set statement_timeout = '10s';
 
-drop policy if exists ai_read on event;
-drop policy if exists ai_read on category;
-create policy ai_read on event for select to ai_readonly using (true);
-create policy ai_read on category for select to ai_readonly using (true);
-
-create or replace function ai_query(q text) returns jsonb
-language plpgsql
+create or replace function public.ai_prepare(uid uuid) returns void
+language plpgsql security definer set search_path = ''
 as $$
-declare
-  result jsonb;
 begin
-  set local role ai_readonly;
-  set local statement_timeout = '5s';
-  set local search_path = public, pg_catalog;
-  execute format(
-    'select coalesce(jsonb_agg(t), ''[]''::jsonb) from (select * from (%s) as sub limit 200) t',
-    q
-  ) into result;
-  return result;
+  if to_regclass('pg_temp.event') is not null or to_regclass('pg_temp.category') is not null then
+    raise exception 'already prepared';
+  end if;
+  create temp table category on commit drop as
+    select id, description, color from public.category where user_id = uid;
+  create temp table event on commit drop as
+    select id, description, start_time, end_time, duration, category_id, source from public.event where user_id = uid;
+  grant select on pg_temp.category, pg_temp.event to ai_reader;
 end;
 $$;
-
-revoke all on function ai_query(text) from public, anon, authenticated;
-grant execute on function ai_query(text) to service_role;
+revoke all on function public.ai_prepare(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.ai_prepare(uuid) to ai_runner;

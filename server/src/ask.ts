@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { supabase } from "./supabase.js";
+import { runAiQuery } from "./aiDb.js";
 
 const requestSchema = z.object({
   question: z.string().trim().min(1, "Ask something first").max(1000, "That's too long (1000 characters max)"),
@@ -57,7 +57,7 @@ const tools = [
   },
 ];
 
-/** Cheap first check. The database role enforces the real limits (SELECT-only, timeout). */
+/** Cheap first check. The database enforces the real limits (a copy of this user's rows, SELECT-only, timeout). */
 function checkQuery(sql: string): string | null {
   const trimmed = sql.trim().replace(/;+\s*$/, "");
   if (!/^(select|with)\b/i.test(trimmed)) return "Only SELECT queries are allowed.";
@@ -65,12 +65,14 @@ function checkQuery(sql: string): string | null {
   return null;
 }
 
-async function runQuery(sql: string): Promise<{ rows?: unknown[]; error?: string }> {
+async function runQuery(userId: string, sql: string): Promise<{ rows?: unknown[]; error?: string }> {
   const problem = checkQuery(sql);
   if (problem) return { error: problem };
-  const { data, error } = await supabase.rpc("ai_query", { q: sql.trim().replace(/;+\s*$/, "") });
-  if (error) return { error: error.message };
-  return { rows: (data as unknown[]) ?? [] };
+  try {
+    return { rows: await runAiQuery(userId, sql.trim().replace(/;+\s*$/, "")) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Query failed." };
+  }
 }
 
 type Message = {
@@ -135,7 +137,7 @@ export async function askQuestion(req: Request, res: Response) {
       } catch {
         // falls through to the empty-query error below
       }
-      const result = sql ? await runQuery(sql) : { error: "Missing query." };
+      const result = sql ? await runQuery(req.userId, sql) : { error: "Missing query." };
       queries.push({ sql, rows: result.rows?.length, error: result.error });
 
       let content = result.error ? `ERROR: ${result.error}` : JSON.stringify(result.rows);
