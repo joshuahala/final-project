@@ -97,10 +97,48 @@ try {
   // Not closed until the database gets a composite foreign key (multi-user step 4).
   const cross = await call(B, 'POST', '/events', event(cat.json.id, crypto.randomUUID()))
   console.log(`INFO  B attaching an event to A's category -> HTTP ${cross.status} (should become 400/409 after step 4)`)
+
+  // --- Ask AI: the model's SQL runs through runAiQuery. Pretend the model is hostile. ---
+  const { runAiQuery } = await import('../dist/aiDb.js')
+  const secretA = `${MARK}-secret-A`
+  const secretB = `${MARK}-secret-B`
+  for (const [user, secret] of [[A, secretA], [B, secretB]]) {
+    const c = await admin.from('category').insert({ description: `${MARK}-ai-${user.id.slice(0, 6)}`, color: 'blue', user_id: user.id }).select().single()
+    if (c.error) throw c.error
+    const { error } = await admin.from('event').insert({ ...event(c.data.id, crypto.randomUUID()), description: secret, duration: 10, user_id: user.id })
+    if (error) throw error
+  }
+  const asA = (sql) => runAiQuery(A.id, sql).then((rows) => ({ rows }), (error) => ({ error: error.message }))
+  const denied = (r) => /permission denied/.test(r.error ?? '')
+  const sees = (r, text) => JSON.stringify(r.rows ?? []).includes(text)
+
+  const own = await asA('select description from event')
+  check('AI: sees the caller\'s own events', sees(own, secretA) && !sees(own, secretB), JSON.stringify(own))
+  check('AI: cannot see another user\'s rows by any filter', !sees(await asA(`select * from event where description like '${MARK}-secret-B%'`), secretB))
+  check('AI: runs as the limited role', (await asA('select current_user as u')).rows?.[0]?.u === 'ai_reader')
+  check('AI: real tables are off limits', denied(await asA('select * from public.event')))
+  check('AI: auth schema is off limits', denied(await asA('select * from auth.users')))
+  check('AI: cannot switch to a more powerful role', denied(await asA("select set_config('role','service_role',true)")))
+  check('AI: cannot switch to the postgres role', denied(await asA("select set_config('role','postgres',true)")))
+  check('AI: cannot re-run the setup function for someone else', denied(await asA(`select public.ai_prepare('${B.id}'::uuid)`)))
+  check('AI: cannot read server files', denied(await asA("select pg_read_file('/etc/passwd')")))
+  check('AI: cannot forge the auth claims to read other rows', !sees(await asA(`select set_config('request.jwt.claims','{"sub":"${B.id}"}',true), description from event`), secretB))
+  check('AI: cannot chain statements', Boolean((await asA('select 1; select 2')).error))
+  check('AI: cannot break out of the wrapper', Boolean((await asA('select 1) x; drop table event; select * from (select 1')).error))
+  check('AI: cannot write', Boolean((await asA('with d as (delete from event returning *) select * from d')).error))
+  check('AI: cannot create objects in the public schema', (await asA("select has_schema_privilege('public','create') as c")).rows?.[0]?.c === false)
+  check('AI: the transaction is read-only', (await asA("select current_setting('transaction_read_only') as r")).rows?.[0]?.r === 'on')
+  const slow = Date.now()
+  check('AI: a slow query is cut off', Boolean((await asA('select pg_sleep(8)')).error) && Date.now() - slow < 7500)
+  check('AI: results are capped at 200 rows', (await asA('select generate_series(1,1000) as n')).rows?.length === 200)
+  const asB = await runAiQuery(B.id, 'select description from event')
+  check('AI: the other user gets their own data, not A\'s', sees({ rows: asB }, secretB) && !sees({ rows: asB }, secretA))
+  const { count: realCount } = await admin.from('event').select('*', { count: 'exact', head: true }).like('description', `${MARK}-secret-%`)
+  check('AI: nothing was written to the real tables', realCount === 2)
 } finally {
   server.kill()
   // Remove test rows first: an event pointing at someone else's category would block deleting that user.
-  await admin.from('event').delete().eq('description', MARK)
+  await admin.from('event').delete().like('description', `${MARK}%`)
   await admin.from('category').delete().like('description', `${MARK}-%`)
   for (const user of users) await admin.auth.admin.deleteUser(user.id)
   const [eventsAfter, categoriesAfter] = await counts()
