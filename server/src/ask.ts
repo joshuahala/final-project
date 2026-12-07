@@ -88,7 +88,7 @@ export async function askQuestion(req: Request, res: Response) {
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues.map((i) => i.message).join("; ") });
   const { question, today, timezone } = parsed.data;
 
-  const cats = await supabase.from("category").select("id, description").order("id");
+  const cats = await req.db.from("category").select("id, description").order("id");
   if (cats.error) return res.status(500).json({ error: cats.error.message });
 
   const messages: Message[] = [

@@ -6,6 +6,8 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // The root .env also holds the server's settings; only VITE_ variables reach the browser.
+  envDir: path.resolve(import.meta.dirname, '..'),
   plugins: [
     react(),
     tailwindcss(),

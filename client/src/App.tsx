@@ -1,5 +1,5 @@
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
-import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { AuthGate } from '@/components/AuthGate'
 import { OfflineSync, OutboxReady, SyncIndicator } from '@/components/OfflineSync'
@@ -18,24 +18,7 @@ import AskAI from '@/pages/AskAI'
 import EventNames from '@/pages/EventNames'
 import EventSummary from '@/pages/EventSummary'
 
-// If any request says we're signed out (e.g. the token expired), re-check the session
-// so the login screen appears.
-function recheckSession(error: unknown) {
-  if (error instanceof UnauthorizedError) {
-    queryClient.invalidateQueries({ queryKey: ['session'] })
-  }
-}
-
 const queryClient: QueryClient = new QueryClient({
-  queryCache: new QueryCache({
-    onError: (error, query) => {
-      // The session check itself failing with 401 just means "show the login form".
-      // Re-checking it here would retry forever.
-      if (query.queryKey[0] === 'session') return
-      recheckSession(error)
-    },
-  }),
-  mutationCache: new MutationCache({ onError: recheckSession }),
   defaultOptions: {
     queries: {
       retry: (failureCount, error) => !(error instanceof UnauthorizedError) && failureCount < 1,
@@ -110,11 +93,12 @@ export default function App() {
 
           <Nav mobile className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background sm:hidden" />
         </div>
-        <Toaster />
-        <UpdatePrompt />
       </BrowserRouter>
       </OutboxReady>
       </AuthGate>
+      {/* Outside the login gate, so "new version available" also shows on the login screen. */}
+      <Toaster />
+      <UpdatePrompt />
     </PersistQueryClientProvider>
   )
 }
