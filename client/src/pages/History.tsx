@@ -4,6 +4,7 @@ import { format, isValid, parse, startOfDay, startOfMonth } from 'date-fns'
 import { Calendar } from '@/components/ui/calendar'
 import { CategoryBreakdown } from '@/components/CategoryBreakdown'
 import { DayView } from '@/components/DayView'
+import { WeekChart } from '@/components/WeekChart'
 
 const DATE_PARAM = 'yyyy-MM-dd'
 
@@ -45,6 +46,8 @@ export default function History() {
         />
         <CategoryBreakdown day={selected} className="min-w-0 flex-1 rounded-lg border p-4" />
       </div>
+
+      <WeekChart day={selected} className="rounded-lg border p-4" />
 
       <DayView
         day={selected}
