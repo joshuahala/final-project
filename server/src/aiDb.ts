@@ -25,6 +25,9 @@ export async function runAiQuery(userId: string, sql: string): Promise<unknown[]
     connectionTimeoutMillis: 8000,
     query_timeout: 10000,
   });
+  // A dropped connection emits "error"; without a listener Node would crash the whole server.
+  // The failing query still rejects, so the caller sees the error.
+  client.on("error", () => {});
   await client.connect();
   try {
     await client.query("begin");
