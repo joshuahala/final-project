@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, isAuthRetryableFetchError, type AuthError, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import { createListeners } from '@/lib/listeners'
 
 /**
@@ -53,11 +53,23 @@ export function startSession() {
   supabase()
 }
 
+/**
+ * The access token from a session lookup, or null if there is no session. If the token had
+ * expired and could not be renewed because we are offline (or Supabase is down), this throws a
+ * network error like a failed request would, instead of returning null: null means "signed out",
+ * and sending the request without a token would sign the person out for no reason.
+ */
+export function tokenFrom(result: { data: { session: Session | null }; error: AuthError | null }): string | null {
+  const { data, error } = result
+  if (data.session) return data.session.access_token
+  if (error && isAuthRetryableFetchError(error)) throw new TypeError('Could not reach the sign-in service')
+  return null
+}
+
 export const sessionApi = {
-  /** The access token to send with requests, renewed first if it has expired. Null if none. */
+  /** The access token to send with requests, renewed first if it has expired. Null if signed out. */
   async getToken(): Promise<string | null> {
-    const { data } = await supabase().auth.getSession()
-    return data.session?.access_token ?? null
+    return tokenFrom(await supabase().auth.getSession())
   },
   async signIn(email: string, password: string) {
     const { error } = await supabase().auth.signInWithPassword({ email, password })

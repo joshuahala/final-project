@@ -38,7 +38,6 @@ create index if not exists event_category_id_idx on event (category_id);
 -- "multiuser_expand" migration; running this block is enough for an existing database.)
 alter table category add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
 alter table event    add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
-create index if not exists category_user_id_idx on category (user_id);
 create index if not exists event_user_start_idx on event (user_id, start_time);
 create unique index if not exists category_user_description_key on category (user_id, description);
 create unique index if not exists category_user_id_id_key on category (user_id, id);

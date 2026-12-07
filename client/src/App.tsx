@@ -93,11 +93,12 @@ export default function App() {
 
           <Nav mobile className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background sm:hidden" />
         </div>
-        <Toaster />
-        <UpdatePrompt />
       </BrowserRouter>
       </OutboxReady>
       </AuthGate>
+      {/* Outside the login gate, so "new version available" also shows on the login screen. */}
+      <Toaster />
+      <UpdatePrompt />
     </PersistQueryClientProvider>
   )
 }

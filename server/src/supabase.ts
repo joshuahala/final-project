@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 import ws from "ws";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, isAuthRetryableFetchError } from "@supabase/supabase-js";
 
 // The .env file lives in the project root (one level above server/).
 dotenv.config({ path: "../.env" });
@@ -23,10 +23,21 @@ const options = { auth: { persistSession: false, autoRefreshToken: false }, real
 // only for work that is not on behalf of one user (e.g. the AI query function).
 export const supabase = createClient(url, requireEnv("SUPABASE_SECRET_KEY"), options);
 
-/** Verifies login tokens. Only checks the signature, so it never calls Supabase. */
+/**
+ * Checks a login token and returns the user's id, or null if the token is not valid. Normally this
+ * only checks the signature; it fetches Supabase's public keys when it has none. If that fails it
+ * throws, because "could not check" must not look like "not signed in".
+ */
 export const verifyToken = async (token: string): Promise<string | null> => {
-  const { data, error } = await supabase.auth.getClaims(token);
-  return error || !data?.claims.sub ? null : data.claims.sub;
+  // The library returns errors for most bad tokens but throws on some malformed ones.
+  const result = await supabase.auth.getClaims(token).catch(() => null);
+  if (!result) return null;
+  const { data, error } = result;
+  if (error) {
+    if (isAuthRetryableFetchError(error)) throw error;
+    return null;
+  }
+  return data?.claims.sub ?? null;
 };
 
 /** A client that acts as the signed-in user: row level security applies to everything it does. */

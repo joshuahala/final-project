@@ -29,11 +29,13 @@ export function SettingsMenu() {
     ) {
       return
     }
+    // Sign out first: that removes the app from the screen, so nothing refetches and saves data
+    // again while we clear the device below.
+    await sessionApi.signOut()
     // Don't leave this person's events or unsynced changes on the device.
     await outbox.clear()
     queryClient.removeQueries()
     await persister.removeClient()
-    await sessionApi.signOut()
   }
 
   return (

@@ -15,12 +15,20 @@ declare global {
 }
 
 export function createRequireUser(deps: {
+  /** The user's id, null for an invalid token. Throws if the token could not be checked. */
   verifyToken: (token: string) => Promise<string | null>;
   createUserClient: (token: string) => SupabaseClient;
 }) {
   return async function requireUser(req: Request, res: Response, next: NextFunction) {
     const token = /^Bearer (.+)$/.exec(req.header("Authorization") ?? "")?.[1];
-    const userId = token ? await deps.verifyToken(token).catch(() => null) : null;
+    let userId: string | null = null;
+    try {
+      userId = token ? await deps.verifyToken(token) : null;
+    } catch (e) {
+      // Not the user's fault, so don't sign them out: the app retries on 503.
+      console.error("Could not verify login token", e);
+      return res.status(503).json({ error: "Sign-in service unavailable. Try again shortly." });
+    }
     if (!token || !userId) return res.status(401).json({ error: "Please sign in" });
     req.userId = userId;
     req.db = deps.createUserClient(token);
