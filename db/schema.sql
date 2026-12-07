@@ -33,6 +33,26 @@ create unique index if not exists event_client_id_key on event (client_id);
 create index if not exists event_start_time_idx on event (start_time);
 create index if not exists event_category_id_idx on event (category_id);
 
+-- Multi-user, step 1 (expand). Every row has an owner. The old global unique rules above stay
+-- until the contract step; these per-user versions sit beside them. (Applied as the
+-- "multiuser_expand" migration; running this block is enough for an existing database.)
+alter table category add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
+alter table event    add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
+create index if not exists category_user_id_idx on category (user_id);
+create index if not exists event_user_start_idx on event (user_id, start_time);
+create unique index if not exists category_user_description_key on category (user_id, description);
+create unique index if not exists category_user_id_id_key on category (user_id, id);
+create unique index if not exists event_user_client_id_key on event (user_id, client_id);
+
+-- Signed-in users may only touch their own rows. (The server's service role bypasses this.)
+grant select, insert, update, delete on category, event to authenticated;
+drop policy if exists own_rows on category;
+drop policy if exists own_rows on event;
+create policy own_rows on category for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy own_rows on event for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
 -- Seed categories
 insert into category (description, color) values
   ('Spiritual', 'purple'),

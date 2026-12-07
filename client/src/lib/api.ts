@@ -1,3 +1,5 @@
+import { sessionApi } from '@/lib/session'
+
 export type Category = {
   id: number
   description: string
@@ -45,13 +47,6 @@ export type EventInput = {
 
 // Requests go to /api, which the Vite dev server proxies to the Express server.
 const BASE = '/api'
-const TOKEN_KEY = 'time-tracker-token'
-
-export const auth = {
-  getToken: () => localStorage.getItem(TOKEN_KEY),
-  setToken: (token: string) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-}
 
 /** Thrown when the server says we're not signed in (HTTP 401). */
 export class UnauthorizedError extends Error {}
@@ -66,7 +61,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = auth.getToken()
+  const token = await sessionApi.getToken()
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: {
@@ -75,11 +70,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   })
-  // The server slides the login forward while the app is in use.
-  const refreshed = res.headers.get('X-Refresh-Token')
-  if (refreshed && res.ok) auth.setToken(refreshed)
-  if (res.status === 401 && path !== '/login') {
-    auth.clear()
+  if (res.status === 401) {
+    await sessionApi.signOut() // shows the login form
     throw new UnauthorizedError('Please sign in')
   }
   if (!res.ok) {
@@ -97,9 +89,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getSession: () => request<{ ok: true; authRequired: boolean }>('/session'),
-  login: (password: string) =>
-    request<{ token: string }>('/login', { method: 'POST', body: JSON.stringify({ password }) }),
   getCategories: () => request<Category[]>('/categories'),
   createCategory: (input: CategoryInput) =>
     request<Category>('/categories', { method: 'POST', body: JSON.stringify(input) }),

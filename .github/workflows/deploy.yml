@@ -39,7 +39,12 @@ jobs:
 
       - name: Build client
         working-directory: client
+        # The browser needs these to sign in. They are public values (repository variables).
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
+          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "Set the VITE_SUPABASE_* repository variables"; exit 1; }
           npm ci
           npm run build
 

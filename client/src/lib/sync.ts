@@ -88,8 +88,7 @@ async function run(queryClient: QueryClient) {
         setStatus({ networkError: false, needsLogin: false })
       } catch (err) {
         if (err instanceof UnauthorizedError) {
-          setStatus({ needsLogin: true })
-          queryClient.invalidateQueries({ queryKey: ['session'] }) // shows the login form
+          setStatus({ needsLogin: true }) // the request already signed out, which shows the login form
           break
         }
         if (err instanceof ApiError) {

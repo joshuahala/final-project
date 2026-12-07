@@ -38,6 +38,12 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
 
 const { outbox } = await import('./outbox.ts')
 const { requestSync } = await import('./sync.ts')
+const { sessionApi } = await import('./session.ts')
+
+// Requests send the signed-in user's token; a 401 signs them out.
+let signOuts = 0
+sessionApi.getToken = async () => 'token'
+sessionApi.signOut = async () => void signOuts++
 
 const ok = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -65,6 +71,7 @@ const writes = () => calls.filter((c) => c.method !== 'GET')
 let queryClient: QueryClient
 beforeEach(async () => {
   await outbox.clear()
+  signOuts = 0
   calls = []
   queryClient = new QueryClient()
   // Default: the server accepts everything and returns an empty event list.
@@ -124,13 +131,12 @@ describe('sync', () => {
   })
 
   it('keeps entries when the login has expired', async () => {
-    store.set('time-tracker-token', 'old')
     outbox.create(input())
     handler = () => 401
     await requestSync(queryClient)
     assert.equal(outbox.getAll().length, 1)
     assert.equal(outbox.getAll()[0].error, undefined)
-    assert.equal(store.has('time-tracker-token'), false, 'the stale token is cleared so the login form shows')
+    assert.equal(signOuts, 1, 'the request signs out, which shows the login form')
   })
 
   for (const status of [503, 403]) {

@@ -3,19 +3,17 @@ import path from "node:path";
 import express from "express";
 import cors from "cors";
 import { z } from "zod";
-import { supabase } from "./supabase.js";
+import { createUserClient, verifyToken } from "./supabase.js";
 import { parseDayText } from "./ai.js";
 import { askQuestion } from "./ask.js";
-import { assertAuthConfig, authEnabled, login, requireAuth } from "./auth.js";
-
-assertAuthConfig();
+import { createRequireUser } from "./auth.js";
 
 const isProd = process.env.NODE_ENV === "production";
 
 const app = express();
 app.set("trust proxy", 1); // behind the AWS load balancer, so req.ip is the real client
 // In production the React app is served by this server (same origin), so CORS isn't needed.
-if (!isProd) app.use(cors({ exposedHeaders: ["X-Refresh-Token"] }));
+if (!isProd) app.use(cors());
 app.use(express.json());
 
 // All API routes live under /api.
@@ -25,14 +23,9 @@ const api = express.Router();
 api.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
-api.post("/login", login);
 
-// Everything below requires a valid login token.
-api.use(requireAuth);
-
-api.get("/session", (_req, res) => {
-  res.json({ ok: true, authRequired: authEnabled() });
-});
+// Everything below requires a signed-in user.
+api.use(createRequireUser({ verifyToken, createUserClient }));
 
 const CATEGORY_COLORS = [
   "purple", "blue", "orange", "gray", "yellow", "green",
@@ -53,8 +46,8 @@ function isPgError(error: { code?: string }, code: string): boolean {
   return error.code === code;
 }
 
-api.get("/categories", async (_req, res) => {
-  const { data, error } = await supabase
+api.get("/categories", async (req, res) => {
+  const { data, error } = await req.db
     .from("category")
     .select("id, description, color")
     .order("id");
@@ -66,7 +59,7 @@ api.post("/categories", async (req, res) => {
   const parsed = categorySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
 
-  const { data, error } = await supabase
+  const { data, error } = await req.db
     .from("category")
     .insert(parsed.data)
     .select("id, description, color")
@@ -85,7 +78,7 @@ api.put("/categories/:id", async (req, res) => {
   const parsed = categorySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
 
-  const { data, error } = await supabase
+  const { data, error } = await req.db
     .from("category")
     .update(parsed.data)
     .eq("id", id)
@@ -103,7 +96,7 @@ api.delete("/categories/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
 
-  const { error } = await supabase.from("category").delete().eq("id", id);
+  const { error } = await req.db.from("category").delete().eq("id", id);
   if (error) {
     if (isPgError(error, "23503")) {
       return res.status(409).json({ error: "This category has events. Delete or move them first." });
@@ -120,7 +113,7 @@ api.get("/events", async (req, res) => {
   const PAGE = 1000;
   const rows: unknown[] = [];
   for (let offset = 0; ; offset += PAGE) {
-    let query = supabase
+    let query = req.db
       .from("event")
       .select("id, description, start_time, end_time, duration, category_id, source, client_id")
       .order("start_time", { ascending: false })
@@ -172,8 +165,8 @@ api.post("/events", async (req, res) => {
   // between the attempts is not thrown away: the latest values win.
   const row = withDuration(parsed.data);
   const { data, error } = parsed.data.client_id
-    ? await supabase.from("event").upsert(row, { onConflict: "client_id" }).select().single()
-    : await supabase.from("event").insert(row).select().single();
+    ? await req.db.from("event").upsert(row, { onConflict: "user_id,client_id" }).select().single()
+    : await req.db.from("event").insert(row).select().single();
   if (error) {
     // A client error, not a server one, so a queued offline change is flagged instead of retried forever.
     if (isPgError(error, "23503")) return res.status(400).json({ error: "That category no longer exists" });
@@ -193,7 +186,7 @@ api.post("/ai/events", async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
 
   const rows = parsed.data.events.map((e) => ({ ...withDuration(e), source: "ai" }));
-  const { data, error } = await supabase.from("event").insert(rows).select();
+  const { data, error } = await req.db.from("event").insert(rows).select();
   if (error) return res.status(500).json({ error: error.message });
   res.status(201).json(data);
 });
@@ -209,7 +202,7 @@ api.put("/events/:id", async (req, res) => {
 
   // client_id is fixed when the event is created; an update never changes it.
   const { client_id: _ignored, ...fields } = parsed.data;
-  const { data, error } = await supabase
+  const { data, error } = await req.db
     .from("event")
     .update(withDuration(fields))
     .eq("id", id)
@@ -229,7 +222,7 @@ api.delete("/events/by-client/:clientId", async (req, res) => {
   const clientId = z.string().uuid().safeParse(req.params.clientId);
   if (!clientId.success) return res.status(400).json({ error: "Invalid id" });
 
-  const { error } = await supabase.from("event").delete().eq("client_id", clientId.data);
+  const { error } = await req.db.from("event").delete().eq("client_id", clientId.data);
   if (error) return res.status(500).json({ error: error.message });
   res.status(204).end();
 });
@@ -238,7 +231,7 @@ api.delete("/events/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
 
-  const { error } = await supabase.from("event").delete().eq("id", id);
+  const { error } = await req.db.from("event").delete().eq("id", id);
   if (error) return res.status(500).json({ error: error.message });
   res.status(204).end();
 });

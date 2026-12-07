@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { LogOut, Settings, Tags } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,22 +10,14 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { CategoriesDialog } from '@/components/CategoriesDialog'
-import { api, auth } from '@/lib/api'
 import { outbox } from '@/lib/outbox'
 import { persister } from '@/lib/persist'
+import { sessionApi, useUser } from '@/lib/session'
 
 export function SettingsMenu() {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const queryClient = useQueryClient()
-  // Already loaded by AuthGate. Tells us whether this server requires a login.
-  const session = useQuery({
-    queryKey: ['session'],
-    queryFn: api.getSession,
-    staleTime: Infinity,
-    networkMode: 'always',
-  })
-  // Offline the session check can fail; a saved login still means this server needs one.
-  const authRequired = session.data?.authRequired ?? Boolean(auth.getToken())
+  const user = useUser()
 
   async function logOut() {
     const waiting = outbox.getAll().length
@@ -37,12 +29,11 @@ export function SettingsMenu() {
     ) {
       return
     }
-    auth.clear()
     // Don't leave this person's events or unsynced changes on the device.
     await outbox.clear()
-    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'session' })
+    queryClient.removeQueries()
     await persister.removeClient()
-    queryClient.invalidateQueries({ queryKey: ['session'] })
+    await sessionApi.signOut()
   }
 
   return (
@@ -55,14 +46,11 @@ export function SettingsMenu() {
           <DropdownMenuItem onClick={() => setCategoriesOpen(true)}>
             <Tags /> Categories
           </DropdownMenuItem>
-          {authRequired && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={logOut}>
-                <LogOut /> Log out
-              </DropdownMenuItem>
-            </>
-          )}
+          <DropdownMenuSeparator />
+          <p className="truncate px-2 py-1.5 text-xs text-muted-foreground">{user?.email}</p>
+          <DropdownMenuItem onClick={logOut}>
+            <LogOut /> Log out
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <CategoriesDialog open={categoriesOpen} onOpenChange={setCategoriesOpen} />

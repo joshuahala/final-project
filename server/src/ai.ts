@@ -1,6 +1,5 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { supabase } from "./supabase.js";
 
 const requestSchema = z.object({
   text: z.string().trim().min(1, "Write something first").max(5000, "That's too long (5000 characters max)"),
@@ -63,8 +62,8 @@ export async function parseDayText(req: Request, res: Response) {
   const { text, today, time, timezone } = parsed.data;
 
   const [cats, names] = await Promise.all([
-    supabase.from("category").select("id, description").order("id"),
-    supabase.from("event").select("description").order("start_time", { ascending: false }).limit(500),
+    req.db.from("category").select("id, description").order("id"),
+    req.db.from("event").select("description").order("start_time", { ascending: false }).limit(500),
   ]);
   if (cats.error) return res.status(500).json({ error: cats.error.message });
   const categories = cats.data ?? [];
