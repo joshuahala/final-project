@@ -73,8 +73,11 @@ try {
 
   const cat = await call(A, 'POST', '/categories', { description: `${MARK}-${A.id.slice(0, 6)}`, color: 'blue' })
   check('A can create a category', cat.status === 201, JSON.stringify(cat))
-  check('A sees only their own categories', (await call(A, 'GET', '/categories')).json.length === 1)
-  check("B sees none of A's categories", (await call(B, 'GET', '/categories')).json.length === 0)
+  const hasCat = async (user) => (await call(user, 'GET', '/categories')).json.some((c) => c.id === cat.json.id)
+  check('a new account starts with the 6 default categories', (await call(B, 'GET', '/categories')).json.length === 6)
+  check('A sees their new category among their own', (await call(A, 'GET', '/categories')).json.length === 7 && (await hasCat(A)))
+  check("B does not see A's category", !(await hasCat(B)))
+  check('two users can have a category with the same name', (await call(B, 'POST', '/categories', { description: 'Work', color: 'red' })).status === 409 && (await call(A, 'POST', '/categories', { description: `${MARK}-same`, color: 'red' })).status === 201 && (await call(B, 'POST', '/categories', { description: `${MARK}-same`, color: 'red' })).status === 201)
 
   const clientId = crypto.randomUUID()
   const first = await call(A, 'POST', '/events', event(cat.json.id, clientId))
@@ -88,15 +91,15 @@ try {
   await call(B, 'DELETE', `/events/by-client/${clientId}`)
   check("B cannot delete A's event (by id or by client_id)", (await call(A, 'GET', '/events')).json.length === 1)
   await call(B, 'DELETE', `/categories/${cat.json.id}`)
-  check("B cannot delete A's category", (await call(A, 'GET', '/categories')).json.length === 1)
+  check("B cannot delete A's category", await hasCat(A))
   check(
     'A can delete their own event by client_id',
     (await call(A, 'DELETE', `/events/by-client/${clientId}`)).status === 204 && (await call(A, 'GET', '/events')).json.length === 0,
   )
 
-  // Not closed until the database gets a composite foreign key (multi-user step 4).
   const cross = await call(B, 'POST', '/events', event(cat.json.id, crypto.randomUUID()))
-  console.log(`INFO  B attaching an event to A's category -> HTTP ${cross.status} (should become 400/409 after step 4)`)
+  check("B cannot attach an event to A's category", cross.status === 400, JSON.stringify(cross))
+  check('...and nothing was created', (await call(B, 'GET', '/events')).json.length === 0)
 
   // --- Ask AI: the model's SQL runs through runAiQuery. Pretend the model is hostile. ---
   const { runAiQuery } = await import('../dist/aiDb.js')
