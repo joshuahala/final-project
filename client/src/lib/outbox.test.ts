@@ -28,6 +28,9 @@ function sharedStorage() {
         if (failReads.value) throw new Error('read failed')
         return [...data.values()]
       },
+      async clearAll() {
+        data.clear()
+      },
       async write({ set, remove }) {
         await Promise.resolve() // storage is asynchronous
         for (const e of set) data.set(e.key, e)
@@ -145,6 +148,20 @@ describe('clear', () => {
     assert.equal(a.getAll().length, 0)
     assert.equal(s.data.size, 0)
     assert.equal(a.getEpoch(), before + 1)
+  })
+
+  it("removes saved entries this tab never read (the previous person's changes must not survive)", async () => {
+    const s = sharedStorage()
+    const earlier = createOutbox(s.tab())
+    earlier.create(input())
+    await settle()
+    assert.equal(s.data.size, 1)
+
+    s.failReads.value = true // the new tab cannot read what is saved...
+    const fresh = createOutbox(s.tab())
+    await fresh.load()
+    await fresh.clear() // ...but clearing must still empty it
+    assert.equal(s.data.size, 0)
   })
 })
 

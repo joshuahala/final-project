@@ -70,7 +70,7 @@ const writes = () => calls.filter((c) => c.method !== 'GET')
 
 let queryClient: QueryClient
 beforeEach(async () => {
-  await outbox.clear()
+  await outbox.clear().catch(() => {}) // Node has no IndexedDB, so emptying the saved copy rejects
   signOuts = 0
   calls = []
   queryClient = new QueryClient()
@@ -242,7 +242,7 @@ describe('signing out during a sync', () => {
   it('does not put anything back into the cleared outbox or refetch data', async () => {
     outbox.create(input())
     handler = async (call) => {
-      if (call.method === 'POST') await outbox.clear() // the user signs out while the request is out
+      if (call.method === 'POST') await outbox.clear().catch(() => {}) // the user signs out while the request is out
       return call.method === 'GET' ? ok([]) : ok(serverEvent(50), 201)
     }
     await requestSync(queryClient)
