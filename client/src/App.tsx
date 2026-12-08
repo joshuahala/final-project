@@ -1,5 +1,6 @@
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { QueryClient } from '@tanstack/react-query'
+import { ThemeProvider } from 'next-themes'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { AuthGate } from '@/components/AuthGate'
 import { DeviceGate } from '@/components/DeviceGate'
@@ -63,6 +64,7 @@ function Nav({ className, mobile }: { className?: string; mobile?: boolean }) {
 
 export default function App() {
   return (
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="timefulness-theme" disableTransitionOnChange>
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <AuthGate>
       <DeviceGate>
@@ -103,5 +105,6 @@ export default function App() {
       <Toaster />
       <UpdatePrompt />
     </PersistQueryClientProvider>
+    </ThemeProvider>
   )
 }
