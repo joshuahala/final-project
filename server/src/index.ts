@@ -3,12 +3,15 @@ import path from "node:path";
 import express from "express";
 import cors from "cors";
 import { z } from "zod";
-import { createUserClient, verifyToken } from "./supabase.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAiQuota, DEFAULT_DAILY_LIMIT } from "./aiQuota.js";
+import { createUserClient, supabase, verifyToken } from "./supabase.js";
 import { parseDayText } from "./ai.js";
 import { askQuestion } from "./ask.js";
 import { createRequireUser } from "./auth.js";
 
 const isProd = process.env.NODE_ENV === "production";
+const aiDailyLimit = Number(process.env.AI_DAILY_LIMIT) || DEFAULT_DAILY_LIMIT;
 
 const app = express();
 app.set("trust proxy", 1); // behind the AWS load balancer, so req.ip is the real client
@@ -106,29 +109,76 @@ api.delete("/categories/:id", async (req, res) => {
   res.status(204).end();
 });
 
-// Optional filters: ?from=<ISO>&to=<ISO> on start_time
-api.get("/events", async (req, res) => {
-  // Supabase returns at most 1000 rows per request, so read in pages until there are no more.
-  // (Without this, the "every event" request used by the reports would silently cut off.)
+type EventRow = {
+  id: number;
+  description: string;
+  start_time: string;
+  end_time: string;
+  duration: number;
+  category_id: number;
+  source: string;
+  client_id: string | null;
+};
+
+// Supabase returns at most 1000 rows per request, so read in pages until there are no more.
+// (Without this, "every event" would silently cut off.)
+async function readEvents(db: SupabaseClient, from?: string, to?: string) {
   const PAGE = 1000;
-  const rows: unknown[] = [];
+  const rows: EventRow[] = [];
   for (let offset = 0; ; offset += PAGE) {
-    let query = req.db
+    let query = db
       .from("event")
       .select("id, description, start_time, end_time, duration, category_id, source, client_id")
       .order("start_time", { ascending: false })
       .order("id", { ascending: false }) // stable order between pages
       .range(offset, offset + PAGE - 1);
 
-    if (typeof req.query.from === "string") query = query.gte("start_time", req.query.from);
-    if (typeof req.query.to === "string") query = query.lt("start_time", req.query.to);
+    if (from) query = query.gte("start_time", from);
+    if (to) query = query.lt("start_time", to);
 
     const { data, error } = await query;
-    if (error) return res.status(500).json({ error: error.message });
-    rows.push(...data);
-    if (data.length < PAGE) break;
+    if (error) return { error };
+    rows.push(...(data as EventRow[]));
+    if (data.length < PAGE) return { rows };
   }
-  res.json(rows);
+}
+
+// Optional filters: ?from=<ISO>&to=<ISO> on start_time
+api.get("/events", async (req, res) => {
+  const { from, to } = req.query;
+  const result = await readEvents(req.db, typeof from === "string" ? from : undefined, typeof to === "string" ? to : undefined);
+  if (result.error) return res.status(500).json({ error: result.error.message });
+  res.json(result.rows);
+});
+
+// Everything the person has stored, as a file they can keep.
+api.get("/account/export", async (req, res) => {
+  const [categories, events] = await Promise.all([
+    req.db.from("category").select("id, description, color").order("id"),
+    readEvents(req.db),
+  ]);
+  if (categories.error) return res.status(500).json({ error: categories.error.message });
+  if (events.error) return res.status(500).json({ error: events.error.message });
+  const names = new Map(categories.data.map((c) => [c.id, c.description]));
+  res.json({
+    exported_at: new Date().toISOString(),
+    categories: categories.data.map(({ description, color }) => ({ description, color })),
+    events: events.rows.map((e) => ({
+      description: e.description,
+      category: names.get(e.category_id) ?? null,
+      start_time: e.start_time,
+      end_time: e.end_time,
+      duration_minutes: e.duration,
+      source: e.source,
+    })),
+  });
+});
+
+// Permanently deletes the account. The database removes the person's events and categories with it.
+api.delete("/account", async (req, res) => {
+  const { error } = await supabase.auth.admin.deleteUser(req.userId);
+  if (error) return res.status(500).json({ error: "Couldn't delete the account. Try again." });
+  res.status(204).end();
 });
 
 // Times must be ISO strings with an offset, e.g. 2026-11-23T20:00:00-07:00
@@ -177,9 +227,18 @@ api.post("/events", async (req, res) => {
 
 // AI logging: step 1 turns text into proposed events (nothing is saved),
 // step 2 saves the ones the user approved, tagged source = 'ai'.
-api.post("/ai/parse", parseDayText);
+// Both cost money per request, so they share one daily limit per person.
+const aiQuota = createAiQuota(
+  async (userId) => {
+    const { data, error } = await supabase.rpc("ai_use", { uid: userId, max_per_day: aiDailyLimit });
+    if (error) throw error;
+    return data === true;
+  },
+  aiDailyLimit,
+);
+api.post("/ai/parse", aiQuota, parseDayText);
 // AI querying: the model writes read-only SQL to answer a question about the data.
-api.post("/ai/ask", askQuestion);
+api.post("/ai/ask", aiQuota, askQuestion);
 
 api.post("/ai/events", async (req, res) => {
   const parsed = z.object({ events: z.array(newEventSchema).min(1).max(50) }).safeParse(req.body);

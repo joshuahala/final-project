@@ -1,10 +1,21 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { releaseDevice } from '@/lib/deviceOwner'
 import { outbox } from '@/lib/outbox'
 import { persister } from '@/lib/persist'
+import { sessionApi } from '@/lib/session'
 
 /** Removes everything this app saved on the device: unsynced changes, events and categories. */
 export async function wipeDevice(queryClient: QueryClient) {
   await outbox.clear()
   queryClient.removeQueries()
   await persister.removeClient()
+}
+
+/** Ends the login on this device and leaves nothing of this person's behind. */
+export async function signOutAndWipe(queryClient: QueryClient) {
+  // Sign out first: that removes the app from the screen, so nothing refetches and saves data
+  // again while we clear the device below.
+  await sessionApi.signOut()
+  await wipeDevice(queryClient)
+  releaseDevice()
 }

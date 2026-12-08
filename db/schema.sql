@@ -125,3 +125,29 @@ end;
 $$;
 revoke all on function public.ai_prepare(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.ai_prepare(uuid) to ai_runner;
+
+-- ---------------------------------------------------------------------------
+-- Daily AI limit. One row per person per day; only the server (service role) touches it.
+-- ai_use counts one request and returns false, without counting, once max_per_day is reached.
+-- ---------------------------------------------------------------------------
+create table if not exists public.ai_usage (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day     date not null,
+  count   integer not null default 0,
+  primary key (user_id, day)
+);
+alter table public.ai_usage enable row level security;
+
+create or replace function public.ai_use(uid uuid, max_per_day integer) returns boolean
+language sql security definer set search_path = ''
+as $$
+  with used as (
+    insert into public.ai_usage as t (user_id, day, count)
+    values (uid, (now() at time zone 'utc')::date, 1)
+    on conflict (user_id, day) do update set count = t.count + 1 where t.count < max_per_day
+    returning 1
+  )
+  select exists (select 1 from used);
+$$;
+revoke all on function public.ai_use(uuid, integer) from public, anon, authenticated;
+grant execute on function public.ai_use(uuid, integer) to service_role;

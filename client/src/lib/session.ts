@@ -32,12 +32,22 @@ function setUser(next: User | null) {
 
 export const useUser = () => useSyncExternalStore(listeners.subscribe, () => user)
 
+// True from opening a password reset link until a new password is saved. The link signs the
+// person in, but they must choose a new password before using the app.
+let recovering = false
+function setRecovering(next: boolean) {
+  recovering = next
+  listeners.emit()
+}
+export const useRecovering = () => useSyncExternalStore(listeners.subscribe, () => recovering)
+
 // Created on first use, so importing this file never needs the configuration (tests don't).
 let client: SupabaseClient | undefined
 function supabase(): SupabaseClient {
   if (!client) {
     client = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
     client.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
       if (session) {
         if (session.user.id !== user?.id) setUser({ id: session.user.id, email: session.user.email ?? '' })
       } else if (event === 'SIGNED_OUT') {
@@ -75,9 +85,27 @@ export const sessionApi = {
     const { error } = await supabase().auth.signInWithPassword({ email, password })
     if (error) throw new Error(error.message)
   },
+  /** Creates an account. Resolves to 'confirm-email' if they must click a link before signing in. */
+  async signUp(email: string, password: string): Promise<'signed-in' | 'confirm-email'> {
+    const { data, error } = await supabase().auth.signUp({ email, password })
+    if (error) throw new Error(error.message)
+    return data.session ? 'signed-in' : 'confirm-email'
+  },
+  /** Emails a link that lets the person choose a new password. */
+  async sendPasswordReset(email: string) {
+    const { error } = await supabase().auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+    if (error) throw new Error(error.message)
+  },
+  /** Saves the new password chosen after following a reset link. */
+  async setNewPassword(password: string) {
+    const { error } = await supabase().auth.updateUser({ password })
+    if (error) throw new Error(error.message)
+    setRecovering(false)
+  },
   /** Ends the login on this device. Needs no network. */
   async signOut() {
     await supabase().auth.signOut({ scope: 'local' }).catch(() => {})
+    setRecovering(false)
     setUser(null)
   },
 }

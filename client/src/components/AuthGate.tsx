@@ -1,67 +1,180 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { sessionApi, useUser } from '@/lib/session'
+import { sessionApi, useRecovering, useUser } from '@/lib/session'
+
+const MIN_PASSWORD = 8
 
 /** Shows the app when someone is signed in, otherwise the login form. */
 export function AuthGate({ children }: { children: ReactNode }) {
-  return useUser() ? <>{children}</> : <Login />
+  const user = useUser()
+  if (useRecovering()) return <NewPassword />
+  return user ? <>{children}</> : <Login />
+}
+
+type Mode = 'sign-in' | 'sign-up' | 'forgot'
+
+const copy: Record<Mode, { title: string; button: string; busy: string }> = {
+  'sign-in': { title: 'Sign in', button: 'Sign in', busy: 'Signing in...' },
+  'sign-up': { title: 'Create an account', button: 'Create account', busy: 'Creating...' },
+  forgot: { title: 'Reset your password', button: 'Email me a link', busy: 'Sending...' },
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center p-4">
+      <div className="grid w-full max-w-sm gap-4 rounded-xl border p-6">
+        <h1 className="text-lg font-semibold">Timefulness</h1>
+        <h2 className="text-sm text-muted-foreground">{title}</h2>
+        {children}
+      </div>
+    </div>
+  )
 }
 
 function Login() {
+  const [mode, setMode] = useState<Mode>('sign-in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function submit(e: React.FormEvent) {
+  function switchTo(next: Mode) {
+    setMode(next)
+    setError(null)
+    setNotice(null)
+  }
+
+  async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    setNotice(null)
     setBusy(true)
     try {
-      await sessionApi.signIn(email.trim(), password)
+      if (mode === 'sign-in') {
+        await sessionApi.signIn(email.trim(), password)
+      } else if (mode === 'sign-up') {
+        if ((await sessionApi.signUp(email.trim(), password)) === 'confirm-email') {
+          setNotice('Check your email for a link to confirm your account, then sign in.')
+          setMode('sign-in')
+        }
+      } else {
+        await sessionApi.sendPasswordReset(email.trim())
+        setNotice('If that email has an account, a reset link is on its way.')
+        setMode('sign-in')
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed')
+      setError(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
       setBusy(false)
     }
   }
 
+  const { title, button, busy: busyLabel } = copy[mode]
+  const linkClass = 'text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground'
+
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={submit} className="grid w-full max-w-sm gap-4 rounded-xl border p-6">
-        <h1 className="text-lg font-semibold">Timefulness</h1>
+    <Card title={title}>
+      <form onSubmit={submit} className="grid gap-4">
         <div className="grid gap-1.5">
           <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoFocus
-          />
+          <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
         </div>
+        {mode !== 'forgot' && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="password">Password</Label>
+            <Input
+              id="password"
+              type="password"
+              autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
+              minLength={mode === 'sign-up' ? MIN_PASSWORD : undefined}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {mode === 'sign-up' && <p className="text-xs text-muted-foreground">At least {MIN_PASSWORD} characters.</p>}
+          </div>
+        )}
+        {mode === 'sign-up' && (
+          <p className="text-xs text-muted-foreground">
+            Your events are private to your account. The AI features send what you type, and the event data needed to answer a
+            question, to OpenAI.
+          </p>
+        )}
+        {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <Button type="submit" disabled={busy || !email || (mode !== 'forgot' && !password)}>
+          {busy ? busyLabel : button}
+        </Button>
+      </form>
+      <div className="flex justify-between">
+        {mode === 'sign-in' ? (
+          <>
+            <button type="button" className={linkClass} onClick={() => switchTo('sign-up')}>
+              Create an account
+            </button>
+            <button type="button" className={linkClass} onClick={() => switchTo('forgot')}>
+              Forgot password?
+            </button>
+          </>
+        ) : (
+          <button type="button" className={linkClass} onClick={() => switchTo('sign-in')}>
+            Back to sign in
+          </button>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+/** Shown after following a password reset link. */
+function NewPassword() {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await sessionApi.setNewPassword(password)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card title="Choose a new password">
+      <form onSubmit={submit} className="grid gap-4">
         <div className="grid gap-1.5">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="new-password">New password</Label>
           <Input
-            id="password"
+            id="new-password"
             type="password"
-            autoComplete="current-password"
+            autoComplete="new-password"
+            minLength={MIN_PASSWORD}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            autoFocus
           />
+          <p className="text-xs text-muted-foreground">At least {MIN_PASSWORD} characters.</p>
         </div>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
-        <Button type="submit" disabled={busy || !email || !password}>
-          {busy ? 'Signing in...' : 'Sign in'}
+        <Button type="submit" disabled={busy || password.length < MIN_PASSWORD}>
+          {busy ? 'Saving...' : 'Save password'}
         </Button>
       </form>
-    </div>
+    </Card>
   )
 }
