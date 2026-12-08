@@ -1,11 +1,16 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, Settings, Tags, UserRound } from 'lucide-react'
+import { LogOut, Monitor, Moon, Settings, Sun, Tags, UserRound } from 'lucide-react'
+import { useTheme } from 'next-themes'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -14,6 +19,29 @@ import { CategoriesDialog } from '@/components/CategoriesDialog'
 import { outbox } from '@/lib/outbox'
 import { useUser } from '@/lib/session'
 import { signOutAndWipe } from '@/lib/wipeDevice'
+
+const themes = [
+  { value: 'system', label: 'System', icon: Monitor },
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+]
+
+/** Light, dark, or follow the device. Remembered on this device. */
+function ThemePicker() {
+  const { theme = 'system', setTheme } = useTheme()
+  return (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Theme</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+        {themes.map(({ value, label, icon: Icon }) => (
+          <DropdownMenuRadioItem key={value} value={value}>
+            <Icon /> {label}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuGroup>
+  )
+}
 
 export function SettingsMenu() {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
@@ -44,6 +72,8 @@ export function SettingsMenu() {
           <DropdownMenuItem onClick={() => setCategoriesOpen(true)}>
             <Tags /> Categories
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <ThemePicker />
           <DropdownMenuSeparator />
           <p className="truncate px-2 py-1.5 text-xs text-muted-foreground">{user?.email}</p>
           <DropdownMenuItem onClick={() => setAccountOpen(true)}>
