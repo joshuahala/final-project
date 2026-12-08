@@ -112,6 +112,10 @@ export const api = {
     request<TimeEvent[]>('/ai/events', { method: 'POST', body: JSON.stringify({ events }) }),
   askQuestion: (input: { question: string; today: string; timezone: string }) =>
     request<AskResponse>('/ai/ask', { method: 'POST', body: JSON.stringify(input) }),
+  /** Everything stored for this person, as a plain object they can save as a file. */
+  exportAccount: () => request<unknown>('/account/export'),
+  /** Permanently deletes the account and all its data. */
+  deleteAccount: () => request<void>('/account', { method: 'DELETE' }),
   deleteEvent: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
   /** Removes the event created with this client_id, if there is one. Succeeds either way. */
   deleteEventByClientId: (clientId: string) =>

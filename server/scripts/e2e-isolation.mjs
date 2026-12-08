@@ -50,7 +50,7 @@ const counts = async () =>
 const [eventsBefore, categoriesBefore] = await counts()
 console.log(`before: ${eventsBefore} events, ${categoriesBefore} categories`)
 
-const server = spawn('node', ['dist/index.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' })
+const server = spawn('node', ['dist/index.js'], { env: { ...process.env, PORT: String(PORT), AI_DAILY_LIMIT: '2' }, stdio: 'ignore' })
 const users = []
 try {
   await new Promise((r) => setTimeout(r, 2500))
@@ -138,6 +138,26 @@ try {
   check('AI: the other user gets their own data, not A\'s', sees({ rows: asB }, secretB) && !sees({ rows: asB }, secretA))
   const { count: realCount } = await admin.from('event').select('*', { count: 'exact', head: true }).like('description', `${MARK}-secret-%`)
   check('AI: nothing was written to the real tables', realCount === 2)
+
+  // --- Daily AI limit (set to 2 for this run). An empty body is rejected before OpenAI is called. ---
+  const ask = (user) => call(user, 'POST', '/ai/ask', {})
+  check('AI limit: the first two requests are allowed through', (await ask(A)).status === 400 && (await ask(A)).status === 400)
+  const third = await ask(A)
+  check('AI limit: the third is refused with 429', third.status === 429, JSON.stringify(third))
+  check("AI limit: it is per person (B is unaffected)", (await ask(B)).status === 400)
+
+  // --- Export and delete the account ---
+  const exported = await call(B, 'GET', '/account/export')
+  check('export: contains only the caller\'s data', exported.status === 200 && exported.json.events.some((e) => e.description === secretB) && !JSON.stringify(exported.json).includes(secretA))
+  check('export: lists categories by name', exported.json.categories.length >= 6 && exported.json.events.every((e) => typeof e.category === 'string'))
+  check('delete account: refused without a login', (await call(null, 'DELETE', '/account')).status === 401)
+  const gone = await call(B, 'DELETE', '/account')
+  check('delete account: succeeds', gone.status === 204, JSON.stringify(gone))
+  const left = await admin.from('event').select('*', { count: 'exact', head: true }).eq('user_id', B.id)
+  const leftCats = await admin.from('category').select('*', { count: 'exact', head: true }).eq('user_id', B.id)
+  check('delete account: their events and categories are gone', left.count === 0 && leftCats.count === 0)
+  check('delete account: the old login can no longer create anything', (await call(B, 'POST', '/categories', { description: 'zombie', color: 'red' })).status >= 400)
+  check("delete account: A's data is untouched", (await call(A, 'GET', '/categories')).json.length >= 7)
 } finally {
   server.kill()
   // Remove test rows first: an event pointing at someone else's category would block deleting that user.

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, Settings, Tags } from 'lucide-react'
+import { LogOut, Settings, Tags, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -9,14 +9,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { AccountDialog } from '@/components/AccountDialog'
 import { CategoriesDialog } from '@/components/CategoriesDialog'
 import { outbox } from '@/lib/outbox'
-import { releaseDevice } from '@/lib/deviceOwner'
-import { sessionApi, useUser } from '@/lib/session'
-import { wipeDevice } from '@/lib/wipeDevice'
+import { useUser } from '@/lib/session'
+import { signOutAndWipe } from '@/lib/wipeDevice'
 
 export function SettingsMenu() {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const queryClient = useQueryClient()
   const user = useUser()
 
@@ -30,12 +31,7 @@ export function SettingsMenu() {
     ) {
       return
     }
-    // Sign out first: that removes the app from the screen, so nothing refetches and saves data
-    // again while we clear the device below.
-    await sessionApi.signOut()
-    // Don't leave this person's events or unsynced changes on the device.
-    await wipeDevice(queryClient)
-    releaseDevice()
+    await signOutAndWipe(queryClient)
   }
 
   return (
@@ -50,12 +46,16 @@ export function SettingsMenu() {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <p className="truncate px-2 py-1.5 text-xs text-muted-foreground">{user?.email}</p>
+          <DropdownMenuItem onClick={() => setAccountOpen(true)}>
+            <UserRound /> Account
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={logOut}>
             <LogOut /> Log out
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <CategoriesDialog open={categoriesOpen} onOpenChange={setCategoriesOpen} />
+      <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} />
     </>
   )
 }
