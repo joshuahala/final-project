@@ -137,11 +137,17 @@ export function createOutbox(storage: OutboxStorage) {
       change(resolveEntry(entries, sent, saved))
     },
 
-    /** Forget everything (used on sign-out). */
+    /**
+     * Forget everything (used on sign-out and when a different person signs in). Empties the
+     * saved copy directly, so it works even if this tab never managed to read it. Rejects if the
+     * saved copy could not be emptied.
+     */
     async clear() {
       epoch++
       change([])
       await writeChain
+      await storage.clearAll()
+      storage.notifyChange()
     },
   }
 }

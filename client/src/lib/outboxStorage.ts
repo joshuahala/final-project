@@ -1,4 +1,4 @@
-import { createStore, delMany, entries as allEntries, setMany, type UseStore } from 'idb-keyval'
+import { clear, createStore, delMany, entries as allEntries, setMany, type UseStore } from 'idb-keyval'
 import type { OutboxEntry } from '@/lib/outboxLogic'
 
 /**
@@ -9,6 +9,8 @@ import type { OutboxEntry } from '@/lib/outboxLogic'
 export type OutboxStorage = {
   loadAll(): Promise<OutboxEntry[]>
   write(changes: { set: OutboxEntry[]; remove: string[] }): Promise<void>
+  /** Deletes every saved entry, including ones this tab never read. */
+  clearAll(): Promise<void>
   /** Tell other tabs that the saved outbox changed. */
   notifyChange(): void
   /** Called when another tab changed the saved outbox. */
@@ -38,6 +40,7 @@ export function createIdbStorage(): OutboxStorage {
         delMany(remove, db),
       ])
     },
+    clearAll: () => clear(getStore()),
     notifyChange() {
       getChannel()?.postMessage('changed')
     },

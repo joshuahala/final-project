@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useIsRestoring, useQueryClient } from '@tanstack/react-query'
 import { claimDevice } from '@/lib/deviceOwner'
 import { useUser } from '@/lib/session'
 import { wipeDevice } from '@/lib/wipeDevice'
+
+/**
+ * Whose data this tab holds in memory. Outside React state on purpose: the gate unmounts when
+ * the person is signed out (even from another tab), and this must outlive that.
+ */
+let memoryOwner: string | null = null
 
 /**
  * Sits inside the login gate. Before the app shows anything, makes sure the data saved on this
@@ -14,18 +20,17 @@ export function DeviceGate({ children }: { children: ReactNode }) {
   const restoring = useIsRestoring() // the saved cache loads asynchronously; clearing must come after
   const [claimedBy, setClaimedBy] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  const shownFor = useRef<string | null>(null)
 
   useEffect(() => {
     if (restoring || !user) return
     let cancelled = false
-    // The person changed while the app was open (the login was replaced from another tab):
-    // what is in memory belongs to the previous person.
-    if (shownFor.current && shownFor.current !== user.id) queryClient.removeQueries()
+    // A different person than the one whose data this tab holds (the login was replaced or
+    // signed out elsewhere): what is in memory is not theirs.
+    if (memoryOwner && memoryOwner !== user.id) queryClient.removeQueries()
     claimDevice(user.id, () => wipeDevice(queryClient)).then(
       () => {
         if (cancelled) return
-        shownFor.current = user.id
+        memoryOwner = user.id
         setClaimedBy(user.id)
       },
       () => !cancelled && setFailed(true),
