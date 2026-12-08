@@ -34,7 +34,7 @@ create index if not exists event_start_time_idx on event (start_time);
 create index if not exists event_category_id_idx on event (category_id);
 
 -- Multi-user, step 1 (expand). Every row has an owner. The old global unique rules above stay
--- until the contract step; these per-user versions sit beside them. (Applied as the
+-- until the contract step (below); these per-user versions sit beside them. (Applied as the
 -- "multiuser_expand" migration; running this block is enough for an existing database.)
 alter table category add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
 alter table event    add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
@@ -52,15 +52,38 @@ create policy own_rows on category for all to authenticated
 create policy own_rows on event for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
--- Seed categories
-insert into category (description, color) values
-  ('Spiritual', 'purple'),
-  ('Academic', 'blue'),
-  ('Hobbies', 'orange'),
-  ('Work', 'gray'),
-  ('Recreation', 'yellow'),
-  ('Fitness', 'green')
-on conflict (description) do nothing;
+-- Multi-user, step 4 (contract). Owners are required, an event can only use a category owned by
+-- the same user, and names / client ids are unique per user instead of globally. (Applied as the
+-- "multiuser_contract" migration. On an existing database, existing rows must already have a
+-- user_id.)
+alter table category alter column user_id set not null;
+alter table event    alter column user_id set not null;
+alter table event drop constraint if exists event_user_category_fkey;
+alter table event add constraint event_user_category_fkey
+  foreign key (user_id, category_id) references category (user_id, id);
+alter table event drop constraint if exists event_category_id_fkey;
+alter table category drop constraint if exists category_description_key;
+drop index if exists event_client_id_key;
+
+-- Every new account starts with the same default categories.
+create or replace function public.seed_default_categories() returns trigger
+language plpgsql security definer set search_path = ''
+as $
+begin
+  insert into public.category (user_id, description, color) values
+    (new.id, 'Spiritual', 'purple'),
+    (new.id, 'Academic', 'blue'),
+    (new.id, 'Hobbies', 'orange'),
+    (new.id, 'Work', 'gray'),
+    (new.id, 'Recreation', 'yellow'),
+    (new.id, 'Fitness', 'green');
+  return new;
+end;
+$;
+revoke all on function public.seed_default_categories() from public, anon, authenticated, service_role;
+drop trigger if exists seed_default_categories on auth.users;
+create trigger seed_default_categories after insert on auth.users
+  for each row execute function public.seed_default_categories();
 
 -- The Express server uses the service_role key, which bypasses RLS.
 -- With RLS enabled and no policies, the public anon key cannot read or write these tables.
