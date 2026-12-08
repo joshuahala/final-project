@@ -11,8 +11,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { CategoriesDialog } from '@/components/CategoriesDialog'
 import { outbox } from '@/lib/outbox'
-import { persister } from '@/lib/persist'
+import { releaseDevice } from '@/lib/deviceOwner'
 import { sessionApi, useUser } from '@/lib/session'
+import { wipeDevice } from '@/lib/wipeDevice'
 
 export function SettingsMenu() {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
@@ -33,9 +34,8 @@ export function SettingsMenu() {
     // again while we clear the device below.
     await sessionApi.signOut()
     // Don't leave this person's events or unsynced changes on the device.
-    await outbox.clear()
-    queryClient.removeQueries()
-    await persister.removeClient()
+    await wipeDevice(queryClient)
+    releaseDevice()
   }
 
   return (

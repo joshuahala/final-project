@@ -2,6 +2,7 @@ import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { QueryClient } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { AuthGate } from '@/components/AuthGate'
+import { DeviceGate } from '@/components/DeviceGate'
 import { OfflineSync, OutboxReady, SyncIndicator } from '@/components/OfflineSync'
 import { UnauthorizedError } from '@/lib/api'
 import { CACHE_MAX_AGE, persistOptions } from '@/lib/persist'
@@ -64,6 +65,7 @@ export default function App() {
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <AuthGate>
+      <DeviceGate>
       <OutboxReady>
       <OfflineSync />
       <BrowserRouter>
@@ -95,6 +97,7 @@ export default function App() {
         </div>
       </BrowserRouter>
       </OutboxReady>
+      </DeviceGate>
       </AuthGate>
       {/* Outside the login gate, so "new version available" also shows on the login screen. */}
       <Toaster />
