@@ -35,57 +35,82 @@ I log my time for at least two weeks and the reports show me something about my 
 
 ```mermaid
 erDiagram
+    USERS ||--o{ CATEGORY : "owns"
+    USERS ||--o{ EVENT : "owns"
+    USERS ||--o{ AI_USAGE : "has"
     CATEGORY ||--o{ EVENT : "classifies"
 
+    USERS {
+        uuid id PK "Supabase auth.users"
+    }
+
     CATEGORY {
-        int id PK
-        text description
+        bigint id PK
+        uuid user_id FK
+        text description "unique per user"
+        text color "UI palette name"
     }
 
     EVENT {
-        int id PK
+        bigint id PK
+        uuid user_id FK
         text description
         timestamptz start_time
         timestamptz end_time
         int duration "minutes"
-        int category_id FK
+        bigint category_id FK
+        text source "manual or ai"
+        uuid client_id "idempotent offline create"
+    }
+
+    AI_USAGE {
+        uuid user_id PK, FK
+        date day PK
+        int count "AI requests that day"
     }
 ```
 
-- Each **Event** belongs to exactly one **Category** (e.g. Spiritual, Academic, Work, Fitness).
-- A **Category** can have many Events.
-- `duration` is stored in minutes. It can be computed from `end_time - start_time`. Storing it makes reports simpler, but it must be kept in sync with the two timestamps.
-- In the `EVENT` table the `category` column is the foreign key `category_id`.
+- Every row is owned by a user. Row level security lets a signed-in user read and write only their own rows.
+- Each **Event** belongs to exactly one **Category** (e.g. Spiritual, Academic, Work, Fitness). The foreign key is `(user_id, category_id)`, so an event can only use a category owned by the same user.
+- A **Category** can have many Events. Its `description` is unique per user, and new accounts are seeded with six default categories.
+- `duration` is stored in minutes, and a check constraint keeps it equal to `end_time - start_time` (and `end_time > start_time`).
+- `source` records whether the event was typed by hand (`manual`) or approved from an AI suggestion (`ai`).
+- `client_id` is chosen by the client, so a retried create (offline sync) can't add a duplicate. It is unique per user.
+- `AI_USAGE` holds one row per user per day and enforces the daily AI limit. Only the server touches it.
 
 ## System Design
 
 ```mermaid
 flowchart LR
-    User([User's browser]) -->|HTTPS| Web[React web app<br/>static hosting on AWS]
-    Web -->|REST / JSON| API[TypeScript server<br/>Node.js + Express<br/>hosted on AWS]
-    API -->|SQL via supabase-js| DB[(Supabase<br/>Postgres)]
-    DB -->|rows| API
-    API -->|JSON| Web
+    User([User's browser<br/>React PWA<br/>service worker + IndexedDB outbox]) -->|HTTPS| CF[CloudFront]
+    CF --> API[AWS Lambda<br/>Express + TypeScript<br/>serves /api and the React build]
+    User -->|sign in| Auth[Supabase Auth]
+    API -->|verify token| Auth
+    API -->|queries as the user<br/>row level security| DB[(Supabase<br/>Postgres)]
+    API -->|Log with AI / Ask AI| AI[OpenAI]
+    API -->|JSON| User
 ```
 
 | Piece    | Technology                     | Role                                      |
 | -------- | ------------------------------ | ----------------------------------------- |
-| Frontend | React (TypeScript)             | UI for logging events and viewing reports |
-| Backend  | Node.js + Express (TypeScript) | REST API, validation, business logic      |
-| Database | Supabase (Postgres)            | Stores events and categories              |
-| Hosting  | AWS                            | Serves the frontend and runs the backend  |
+| Frontend | React (TypeScript), PWA        | UI for logging events and viewing reports, works offline |
+| Backend  | Node.js + Express (TypeScript) | REST API, validation, AI features         |
+| Auth     | Supabase Auth                  | Email and password sign-in                |
+| Database | Supabase (Postgres)            | Stores events, categories, and AI usage   |
+| AI       | OpenAI                         | Log with AI, Ask AI                       |
+| Hosting  | AWS Lambda + CloudFront        | Serves the frontend and runs the backend  |
 
 ### Example flow: logging an event
 
-1. The user fills out a form in the React app.
-2. React sends `POST /events` with JSON to the Express server.
-3. Express validates the data, calculates `duration`, and inserts a row into Supabase.
-4. Express returns the saved event, and React updates the screen.
+1. The user fills out a form in the React app. The change is queued in the offline outbox.
+2. When online, React sends `POST /events` with JSON and the user's access token.
+3. Express verifies the token, validates the data, calculates `duration`, and upserts a row into Supabase on `(user_id, client_id)` under row level security.
+4. Express returns the saved event, and React updates the screen and clears the outbox entry.
 
 ### AWS hosting options
 
-- **Frontend:** AWS Amplify Hosting, or S3 + CloudFront.
-- **Backend:** AWS App Runner or Elastic Beanstalk are the simplest for an Express app. Lambda is possible but adds setup.
+- **Hosting:** one AWS Lambda function (Express via Lambda Web Adapter) serves both `/api` and the built React app behind CloudFront, so the browser sees a single origin.
+- See `ARCHITECTURE.md` for details.
 - Keep Supabase keys in server environment variables only, never in the React code.
 
 ## Daily Goals
