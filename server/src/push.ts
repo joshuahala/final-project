@@ -1,9 +1,14 @@
 import crypto from "node:crypto";
 import type { Request, Response } from "express";
 import { z } from "zod";
-import webpush from "web-push";
+import * as webpushModule from "web-push";
 import { supabase } from "./supabase.js";
 import { isValidTimeZone, runReminders, type ReminderDeps } from "./reminders.js";
+
+// web-push is a CommonJS package. Depending on how the server is run (compiled, or through tsx in
+// development), its functions are either on the default export or on the module itself.
+const webpush: typeof webpushModule =
+  (webpushModule as unknown as { default?: typeof webpushModule }).default ?? webpushModule;
 
 // VAPID keys identify this server to the browsers' push services. Generate a pair with
 // `npx web-push generate-vapid-keys`; the public half is also sent to the browser.
