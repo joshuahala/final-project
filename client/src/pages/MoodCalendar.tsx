@@ -73,7 +73,8 @@ export default function MoodCalendar() {
                   to={`/history?date=${dayKey(day)}`}
                   title={mood ? `${format(day, 'MMM d')}: ${mood.label}` : format(day, 'MMM d')}
                   className={cn(
-                    'flex aspect-square flex-col items-center justify-center rounded-lg border text-xs transition hover:bg-muted',
+                    'flex aspect-square flex-col items-center justify-center rounded-lg border text-xs transition hover:border-foreground/50',
+                    mood?.tint,
                     isSameDay(day, today) && 'border-foreground',
                     day > today && 'opacity-40',
                   )}
