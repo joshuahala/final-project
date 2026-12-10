@@ -161,6 +161,7 @@ create table if not exists public.reminder (
   enabled      boolean not null default false,
   hour         smallint not null default 20 check (hour between 0 and 23),  -- local hour of day
   time_zone    text not null default 'UTC',                                 -- IANA name, e.g. America/Denver
+  skip_if_logged boolean not null default true,                             -- no reminder if they already logged today
   last_sent_on date                                                          -- local date of the last reminder
 );
 
@@ -183,3 +184,6 @@ create policy own_rows on public.reminder for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy own_rows on public.push_subscription for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- (Added after the table above. For an existing database, this statement is enough.)
+alter table public.reminder add column if not exists skip_if_logged boolean not null default true;

@@ -16,7 +16,7 @@ export function RemindersDialog({ open, onOpenChange }: Props) {
         <DialogHeader>
           <DialogTitle>Evening reminder</DialogTitle>
           <DialogDescription>
-            Get a notification on this device to log your day. It is skipped if you already logged something today.
+            Get a notification on this device to log your day.
           </DialogDescription>
         </DialogHeader>
         {open && <ReminderSettings />}
@@ -42,7 +42,7 @@ function ReminderSettings() {
   }, [])
 
   const save = useMutation({
-    mutationFn: async (next: { enabled: boolean; hour: number }) => {
+    mutationFn: async (next: { enabled: boolean; hour: number; skip_if_logged: boolean }) => {
       const input: ReminderSetting = { ...next, time_zone: timeZone }
       if (next.enabled) await subscribeThisDevice()
       const saved = await api.saveReminder(input)
@@ -70,6 +70,7 @@ function ReminderSettings() {
 
   const on = setting.enabled && subscribed === true
   const hour = setting.hour
+  const skip = setting.skip_if_logged
 
   return (
     <div className="grid gap-4">
@@ -82,7 +83,7 @@ function ReminderSettings() {
           className="h-9 rounded-md border bg-background px-2 text-sm"
           value={hour}
           disabled={!online || save.isPending}
-          onChange={(e) => save.mutate({ enabled: setting.enabled, hour: Number(e.target.value) })}
+          onChange={(e) => save.mutate({ enabled: setting.enabled, hour: Number(e.target.value), skip_if_logged: skip })}
         >
           {Array.from({ length: 24 }, (_, h) => (
             <option key={h} value={h}>
@@ -92,13 +93,26 @@ function ReminderSettings() {
         </select>
         <p className="text-xs text-muted-foreground">Your local time ({timeZone}). Reminders go out on the hour.</p>
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={skip}
+          disabled={!online || save.isPending}
+          onChange={(e) => save.mutate({ enabled: setting.enabled, hour, skip_if_logged: e.target.checked })}
+        />
+        <span>
+          Skip the reminder if I already logged something today
+          <span className="block text-xs text-muted-foreground">Uncheck to get it every day regardless.</span>
+        </span>
+      </label>
       {setting.enabled && subscribed === false && (
         <p className="text-xs text-muted-foreground">Reminders are on for your account but not on this device.</p>
       )}
       <Button
         variant={on ? 'outline' : 'default'}
         disabled={!online || save.isPending || subscribed === null}
-        onClick={() => save.mutate({ enabled: !on, hour })}
+        onClick={() => save.mutate({ enabled: !on, hour, skip_if_logged: skip })}
       >
         {save.isPending ? 'Saving...' : on ? 'Turn off on this device' : 'Turn on reminders'}
       </Button>
