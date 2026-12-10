@@ -9,10 +9,12 @@
 | 11/24/26  | Hook up custom domain to lambda origin        | 1     |
 | 11/24/26  | Add events summary and radar chart pages      | 0.5   |
 | 11/24/26  | Add AI logging tool                           | 0.5   |
+| 12/2/26   | Discuss and give feedback with classmate      | 0.5   |
 | 12/3/26   | Event page stats, heatmap, and AI querying    | 1     |
 | 12/4/26   | Start implementing PWA                        | 1     |
 | 12/4/26   | Convert to PWA                                | 2     |
 | 12/5/26   | Talk to family member and get ideas           | 0.5   |
+| 12/7/26   | Discuss and give feedback with classmate      | 0.5   |
 | 12/7/26   | Add multi-user support                        | 3     |
 | 12/7/26   | Improved multi-user and sign up, add darkmode | 2     |
 | 12/7/26   | Add demo account and data                     | 1     |
@@ -20,4 +22,6 @@
 | 12/9/26   | User testing                                  | 0.5   |
 | 12/9/26   | Add reminders                                 | 1     |
 | 12/9/26   | Design logo                                   | 1     |
-| **Total** |                                               | 21.5  |
+| 12/9/26   | Add mood tracking                             | 1     |
+| 12/9/26   | Add goals                                     | 1     |
+| **Total** |                                               | 24.5  |

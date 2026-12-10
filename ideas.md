@@ -20,3 +20,5 @@
 - Have a page for each recorded activity. It will show streaks, total time spent, favorite day of week, favorite time of day. It will automatically search for events with similar names and suggest that you pick one to standardize.
 
 - Reports page: Event Summary, Top activities,
+
+- Goals. Can set a goal for how much time you want to spend on a somwthing each day. Can be a ceiling or a floor. Show that line in the week report.
