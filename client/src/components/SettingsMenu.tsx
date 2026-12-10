@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, LogOut, Monitor, Moon, Settings, Sun, Tags, UserRound } from 'lucide-react'
+import { Bell, CircleHelp, LogOut, Monitor, Moon, Settings, Sun, Tags, UserRound } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,6 +18,7 @@ import { AccountDialog } from '@/components/AccountDialog'
 import { CategoriesDialog } from '@/components/CategoriesDialog'
 import { RemindersDialog } from '@/components/RemindersDialog'
 import { outbox } from '@/lib/outbox'
+import { replayTour } from '@/lib/onboarding'
 import { useUser } from '@/lib/session'
 import { signOutAndWipe } from '@/lib/wipeDevice'
 
@@ -76,6 +77,9 @@ export function SettingsMenu() {
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setRemindersOpen(true)}>
             <Bell /> Reminders
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={replayTour}>
+            <CircleHelp /> Take the tour
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <ThemePicker />

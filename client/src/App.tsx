@@ -10,6 +10,7 @@ import { CACHE_MAX_AGE, persistOptions } from '@/lib/persist'
 import { BarChart3, CalendarDays, History } from 'lucide-react'
 import { SettingsMenu } from '@/components/SettingsMenu'
 import { Toaster } from '@/components/ui/sonner'
+import { WelcomeTour } from '@/components/WelcomeTour'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { cn } from '@/lib/utils'
 import { Logo } from '@/components/Logo'
@@ -75,6 +76,7 @@ export default function App() {
       <DeviceGate>
       <OutboxReady>
       <OfflineSync />
+      <WelcomeTour />
       <BrowserRouter>
         <div className="min-h-screen bg-background text-foreground">
           <header className="border-b">
