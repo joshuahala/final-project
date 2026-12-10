@@ -296,6 +296,58 @@ api.put("/events/:id", async (req, res) => {
   res.json(data);
 });
 
+// Merging duplicate names: every event of the person whose description is one of `from` gets the
+// description `to`. Only their own rows can match (row level security), and categories are kept.
+api.post("/events/rename", async (req, res) => {
+  const parsed = z
+    .object({
+      from: z.array(z.string().trim().min(1).max(500)).min(1).max(50),
+      to: z.string().trim().min(1).max(500),
+      // Optional: also put the merged events (including ones already named `to`) in this category.
+      category_id: z.number().int().positive().optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+
+  const { to, category_id } = parsed.data;
+  const from = parsed.data.from.filter((name) => name !== to);
+  if (from.length === 0 && category_id === undefined) return res.json({ renamed: 0 });
+  const { error, count } = await req.db
+    .from("event")
+    .update(category_id === undefined ? { description: to } : { description: to, category_id }, { count: "exact" })
+    .in("description", category_id === undefined ? from : [...from, to]);
+  if (error) {
+    if (isPgError(error, "23503")) return res.status(400).json({ error: "That category no longer exists" });
+    return res.status(500).json({ error: error.message });
+  }
+  res.json({ renamed: count ?? 0 });
+});
+
+// Pairs of names the person said are NOT the same event, so they stop being suggested for merging.
+// Stored lower case and in a fixed order, so (a, b) and (b, a) are the same pair.
+api.get("/events/ignored-pairs", async (req, res) => {
+  const { data, error } = await req.db.from("ignored_name_pair").select("name_a, name_b");
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
+
+api.post("/events/ignored-pairs", async (req, res) => {
+  const name = z.string().trim().min(1).max(500);
+  const parsed = z.object({ pairs: z.array(z.object({ a: name, b: name })).min(1).max(50) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+
+  const rows = parsed.data.pairs
+    .map(({ a, b }) => [a.toLowerCase(), b.toLowerCase()].sort())
+    .filter(([a, b]) => a !== b)
+    .map(([name_a, name_b]) => ({ user_id: req.userId, name_a, name_b }));
+  if (rows.length === 0) return res.status(204).end();
+  const { error } = await req.db
+    .from("ignored_name_pair")
+    .upsert(rows, { onConflict: "user_id,name_a,name_b", ignoreDuplicates: true });
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(204).end();
+});
+
 // Removes the event created with this client_id. Used when an event is deleted on a device
 // before it learned whether the create reached the server. Succeeds whether or not it exists.
 api.delete("/events/by-client/:clientId", async (req, res) => {

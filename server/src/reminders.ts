@@ -110,12 +110,14 @@ export const REMINDER_PAYLOAD = JSON.stringify({
   title: "Timefulness",
   body: "How was your day? Log it and pick a mood.",
   url: "/?mood=1",
+  tag: "evening-reminder",
 });
 
 export const MORNING_PAYLOAD = JSON.stringify({
   title: "Good morning!",
   body: "Have a good day and accomplish your goals.",
   url: "/",
+  tag: "morning-reminder",
 });
 
 /** Sends to every device of the person. True if at least one device got it. */

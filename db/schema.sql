@@ -235,3 +235,19 @@ grant select, insert, update, delete on public.goal to authenticated;
 drop policy if exists own_rows on public.goal;
 create policy own_rows on public.goal for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- ---------------------------------------------------------------------------
+-- Event names the person said are different, so they aren't suggested for merging again.
+-- Names are stored lower case and ordered by the server. For an existing database, this block is enough.
+-- ---------------------------------------------------------------------------
+create table if not exists public.ignored_name_pair (
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name_a  text not null,
+  name_b  text not null,
+  primary key (user_id, name_a, name_b)
+);
+alter table public.ignored_name_pair enable row level security;
+grant select, insert, update, delete on public.ignored_name_pair to authenticated;
+drop policy if exists own_rows on public.ignored_name_pair;
+create policy own_rows on public.ignored_name_pair for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));

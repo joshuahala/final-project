@@ -161,6 +161,13 @@ export const api = {
   setMood: (day: string, mood: number) =>
     request<DayMood>(`/moods/${day}`, { method: 'PUT', body: JSON.stringify({ mood }) }),
   clearMood: (day: string) => request<void>(`/moods/${day}`, { method: 'DELETE' }),
+  /** Gives every event named one of `from` the name `to`. With `category_id`, all of them (and any already named `to`) move to that category too. */
+  renameEvents: (input: { from: string[]; to: string; category_id?: number }) =>
+    request<{ renamed: number }>('/events/rename', { method: 'POST', body: JSON.stringify(input) }),
+  getIgnoredNamePairs: () => request<{ name_a: string; name_b: string }[]>('/events/ignored-pairs'),
+  /** Remembers that these names are different events, so they aren't suggested for merging again. */
+  ignoreNamePairs: (pairs: { a: string; b: string }[]) =>
+    request<void>('/events/ignored-pairs', { method: 'POST', body: JSON.stringify({ pairs }) }),
   deleteEvent: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
   /** Removes the event created with this client_id, if there is one. Succeeds either way. */
   deleteEventByClientId: (clientId: string) =>

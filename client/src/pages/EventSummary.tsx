@@ -1,7 +1,12 @@
+import { Button } from '@/components/ui/button'
 import { OfflineNotice } from '@/components/OfflineNotice'
-import { Link, useParams } from 'react-router-dom'
-import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { addDays, addWeeks, format, isSameDay, startOfWeek } from 'date-fns'
+import { MergeNamesDialog } from '@/components/MergeNamesDialog'
+import { api } from '@/lib/api'
+import { findMergeCandidates, pairKey, withoutIgnored } from '@/lib/similarNames'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Minus, Trophy } from 'lucide-react'
 import { dailyMinutes, dominantCategoryId, eventKey, summarizeEvent, useAllEvents, useCategories } from '@/lib/eventStats'
 import { categoryStyle } from '@/lib/categories'
@@ -73,6 +78,16 @@ export default function EventSummary() {
   const { data: categories = [] } = useCategories()
   const key = name.trim().toLowerCase()
   const [weekOffset, setWeekOffset] = useState(0)
+  const navigate = useNavigate()
+  const [mergeOpen, setMergeOpen] = useState(false)
+  const [mergeDismissed, setMergeDismissed] = useState(false)
+  const { data: ignoredPairs } = useQuery({ queryKey: ['ignored-names'], queryFn: api.getIgnoredNamePairs })
+  const candidates = useMemo(() => {
+    if (!data) return null
+    const ignored = new Set((ignoredPairs ?? []).map((p) => pairKey(p.name_a, p.name_b)))
+    return withoutIgnored(findMergeCandidates(data, name), name, ignored)
+  }, [data, name, ignoredPairs])
+  const canMerge = candidates !== null && candidates.own.length > 0 && (candidates.similar.length > 0 || candidates.own.length > 1)
   const summary = data ? summarizeEvent(data, key, addWeeks(new Date(), weekOffset)) : null
   const weekStart = startOfWeek(addWeeks(new Date(), weekOffset), { weekStartsOn: 1 })
   const weekLabel =
@@ -123,6 +138,32 @@ export default function EventSummary() {
       {error && <p className="text-sm text-destructive">{error.message}</p>}
       {unavailableOffline && <OfflineNotice />}
       {data && !summary && <p className="text-sm text-muted-foreground">No events found with this name.</p>}
+
+      {canMerge && candidates && !mergeDismissed && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+          <span className="min-w-0 flex-1">
+            Similar event names found:{' '}
+            <span className="font-medium">
+              {[...candidates.own.slice(1), ...candidates.similar].map((n) => n.name).join(', ')}
+            </span>
+            . Make them the same?
+          </span>
+          <Button size="sm" onClick={() => setMergeOpen(true)}>
+            Review
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setMergeDismissed(true)}>
+            Not now
+          </Button>
+        </div>
+      )}
+      {candidates && (
+        <MergeNamesDialog
+          open={mergeOpen}
+          onOpenChange={setMergeOpen}
+          candidates={candidates}
+          onMerged={(newName) => navigate(`/reports/events/${encodeURIComponent(newName.trim().toLowerCase())}`, { replace: true })}
+        />
+      )}
 
       {summary && (
         <>

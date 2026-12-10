@@ -18,7 +18,7 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting()
 })
 
-type Payload = { title?: string; body?: string; url?: string }
+type Payload = { title?: string; body?: string; url?: string; tag?: string }
 
 self.addEventListener('push', (event) => {
   let payload: Payload = {}
@@ -32,7 +32,7 @@ self.addEventListener('push', (event) => {
       body: payload.body ?? 'How was your day? Log it and pick a mood.',
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
-      tag: 'daily-reminder', // a newer reminder replaces an unread older one
+      tag: payload.tag ?? 'daily-reminder', // a newer reminder of the same kind replaces an unread older one
       data: { url: payload.url ?? '/' },
     }),
   )
