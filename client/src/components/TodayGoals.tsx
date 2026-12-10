@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, ChevronRight, Target } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Target } from 'lucide-react'
 import { GoalBar } from '@/components/GoalBar'
 import { categoryStyle } from '@/lib/categories'
 import { useAllEvents, useCategories } from '@/lib/eventStats'
@@ -22,6 +23,17 @@ const ORDER: Record<Status, number> = {
   upcoming: 7,
 }
 
+const COLLAPSED_KEY = 'timefulness-goals-collapsed'
+
+/** Whether the card was left collapsed on this device. Storage can be unavailable, so never throw. */
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 /**
  * Today's goals: what is left to do, with the progress so far. Only goals that count today are
  * listed. Uses every saved event (including changes not synced yet), so it moves as you log.
@@ -31,6 +43,7 @@ export function TodayGoals() {
   const { data: categories = [] } = useCategories()
   const events = useAllEvents()
   const now = useNow()
+  const [collapsed, setCollapsed] = useState(readCollapsed)
 
   const items = (goals.data ?? [])
     .map((goal) => ({
@@ -42,6 +55,16 @@ export function TodayGoals() {
     .sort((a, b) => ORDER[a.progress.status] - ORDER[b.progress.status])
 
   if (items.length === 0) return null
+
+  function toggle() {
+    const next = !collapsed
+    setCollapsed(next)
+    try {
+      localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0')
+    } catch {
+      // Not remembered, but it still works for this visit.
+    }
+  }
 
   const done = items.filter((i) => ['met', 'ok', 'on_pace'].includes(i.progress.status)).length
 
@@ -79,6 +102,7 @@ export function TodayGoals() {
           </li>
         ))}
       </ul>
+      )}
     </section>
   )
 }
