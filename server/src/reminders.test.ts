@@ -35,6 +35,7 @@ const setting = (over: Partial<ReminderSetting> = {}): ReminderSetting => ({
   user_id: "u1",
   hour: 20,
   time_zone: DENVER,
+  skip_if_logged: true,
   last_sent_on: null,
   ...over,
 });
@@ -81,6 +82,16 @@ describe("runReminders", () => {
     const r = await runReminders(deps);
     assert.deepEqual(calls.sent, []);
     assert.equal(r.skipped, 1);
+  });
+
+  it("still sends to someone who already logged when they turned skipping off", async () => {
+    const { deps, calls } = fakeDeps({
+      logged: true,
+      listEnabled: async () => [setting({ skip_if_logged: false })],
+    });
+    const r = await runReminders(deps);
+    assert.deepEqual(calls.sent, ["https://push.example/1"]);
+    assert.equal(r.sent, 1);
   });
 
   it("removes a subscription the push service says is gone", async () => {

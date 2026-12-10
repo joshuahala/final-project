@@ -42,6 +42,7 @@ export type ReminderSetting = {
   enabled: boolean
   hour: number
   time_zone: string // IANA name, e.g. America/Denver
+  skip_if_logged: boolean // true: no reminder if they already logged an event today
 }
 
 export type EventInput = {

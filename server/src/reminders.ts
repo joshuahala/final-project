@@ -6,6 +6,7 @@ export type ReminderSetting = {
   user_id: string;
   hour: number;
   time_zone: string;
+  skip_if_logged: boolean; // don't remind someone who already logged an event today
   last_sent_on: string | null; // local date, yyyy-MM-dd
 };
 
@@ -105,8 +106,8 @@ export async function runReminders(deps: ReminderDeps): Promise<{ checked: numbe
       if (!isDue(setting, now)) continue;
       const today = localDate(now, setting.time_zone);
 
-      // Already logged something today: nothing to remind about.
-      if (await deps.hasEventSince(setting.user_id, localDayStart(now, setting.time_zone))) {
+      // Already logged something today: nothing to remind about (unless they asked for it anyway).
+      if (setting.skip_if_logged && await deps.hasEventSince(setting.user_id, localDayStart(now, setting.time_zone))) {
         await deps.markSent(setting.user_id, today);
         result.skipped++;
         continue;
