@@ -24,12 +24,13 @@ const settingSchema = z.object({
   enabled: z.boolean(),
   hour: z.number().int().min(0).max(23),
   time_zone: z.string().refine(isValidTimeZone, "Unknown time zone"),
+  skip_if_logged: z.boolean(),
 });
 
-const DEFAULT_SETTING = { enabled: false, hour: 20, time_zone: "UTC" };
+const DEFAULT_SETTING = { enabled: false, hour: 20, time_zone: "UTC", skip_if_logged: true };
 
 export async function getReminder(req: Request, res: Response) {
-  const { data, error } = await req.db.from("reminder").select("enabled, hour, time_zone").maybeSingle();
+  const { data, error } = await req.db.from("reminder").select("enabled, hour, time_zone, skip_if_logged").maybeSingle();
   if (error) return res.status(500).json({ error: error.message });
   res.json(data ?? DEFAULT_SETTING);
 }
@@ -40,7 +41,7 @@ export async function putReminder(req: Request, res: Response) {
   const { data, error } = await req.db
     .from("reminder")
     .upsert({ user_id: req.userId, ...parsed.data }, { onConflict: "user_id" })
-    .select("enabled, hour, time_zone")
+    .select("enabled, hour, time_zone, skip_if_logged")
     .single();
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);
@@ -78,7 +79,7 @@ const realDeps: ReminderDeps = {
   async listEnabled() {
     const { data, error } = await supabase
       .from("reminder")
-      .select("user_id, hour, time_zone, last_sent_on")
+      .select("user_id, hour, time_zone, skip_if_logged, last_sent_on")
       .eq("enabled", true);
     if (error) throw error;
     return data;
