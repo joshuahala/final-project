@@ -161,11 +161,13 @@ api.get("/events", async (req, res) => {
 
 // Everything the person has stored, as a file they can keep.
 api.get("/account/export", async (req, res) => {
-  const [categories, events] = await Promise.all([
+  const [categories, events, moods] = await Promise.all([
     req.db.from("category").select("id, description, color").order("id"),
     readEvents(req.db),
+    req.db.from("day_mood").select("day, mood").order("day"),
   ]);
   if (categories.error) return res.status(500).json({ error: categories.error.message });
+  if (moods.error) return res.status(500).json({ error: moods.error.message });
   if (events.error) return res.status(500).json({ error: events.error.message });
   const names = new Map(categories.data.map((c) => [c.id, c.description]));
   res.json({
@@ -179,6 +181,7 @@ api.get("/account/export", async (req, res) => {
       duration_minutes: e.duration,
       source: e.source,
     })),
+    moods: moods.data,
   });
 });
 
@@ -299,6 +302,44 @@ api.delete("/events/:id", async (req, res) => {
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
 
   const { error } = await req.db.from("event").delete().eq("id", id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(204).end();
+});
+
+// Daily mood: one value (1-5) per local day.
+const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
+
+api.get("/moods", async (req, res) => {
+  const range = z.object({ from: daySchema, to: daySchema }).safeParse(req.query);
+  if (!range.success) return res.status(400).json({ error: validationMessage(range.error) });
+  const { data, error } = await req.db
+    .from("day_mood")
+    .select("day, mood")
+    .gte("day", range.data.from)
+    .lte("day", range.data.to)
+    .order("day");
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
+
+api.put("/moods/:day", async (req, res) => {
+  const day = daySchema.safeParse(req.params.day);
+  const body = z.object({ mood: z.number().int().min(1).max(5) }).safeParse(req.body);
+  if (!day.success) return res.status(400).json({ error: validationMessage(day.error) });
+  if (!body.success) return res.status(400).json({ error: validationMessage(body.error) });
+  const { data, error } = await req.db
+    .from("day_mood")
+    .upsert({ day: day.data, mood: body.data.mood }, { onConflict: "user_id,day" })
+    .select("day, mood")
+    .single();
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
+
+api.delete("/moods/:day", async (req, res) => {
+  const day = daySchema.safeParse(req.params.day);
+  if (!day.success) return res.status(400).json({ error: validationMessage(day.error) });
+  const { error } = await req.db.from("day_mood").delete().eq("day", day.data);
   if (error) return res.status(500).json({ error: error.message });
   res.status(204).end();
 });

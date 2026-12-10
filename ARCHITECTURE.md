@@ -121,6 +121,12 @@ Static serving: `index.html`, `sw.js`, the manifest and icons are sent with `no-
 - **Set up on AWS:** add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `REMINDER_JOB_SECRET` and `AWS_LWA_PASS_THROUGH_PATH=/internal/send-reminders` to the Lambda, and create a schedule `cron(0 * * * ? *)` targeting the function with input `{"secret": "<REMINDER_JOB_SECRET>"}`.
 - **Signing out** unsubscribes the device so the next person on it doesn't get the reminder. On iPhone, push only works after the app is added to the Home Screen.
 
+## Daily mood
+
+- One `day_mood` row per person per local day (`mood` 1-5, row level security). The server exposes `GET /api/moods?from&to`, `PUT /api/moods/:day` and `DELETE /api/moods/:day`; the data export includes it. The mood button next to "Add event" (`MoodButton.tsx`) shows the day's emoji and opens a five-face picker. Saves are optimistic but need a connection (no outbox); the day's mood is cached for offline reading.
+- Reports > Mood Calendar (`MoodCalendar.tsx`) shows a month grid with each day's emoji (tap a day to open it in History), the month's average, and a count per mood. Moods are deliberately not shown on the History calendar.
+- The evening reminder links to `/?mood=1`, which opens the picker on Today.
+
 ## Environments and configuration
 
 - **Local:** `npm run dev` in `server/` (port 3000) and in `client/` (Vite proxies `/api` to the server). Settings live in the root `.env` (see `.env.example`): the server reads it, and the client build reads the `VITE_` variables from it.

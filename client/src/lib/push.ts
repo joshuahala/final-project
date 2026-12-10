@@ -23,8 +23,10 @@ function toUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
 
 async function currentSubscription(): Promise<PushSubscription | null> {
   if (!pushSupported()) return null
-  const registration = await navigator.serviceWorker.ready
-  return registration.pushManager.getSubscription()
+  // Not `.ready`: that never resolves when no service worker is registered (e.g. the dev server),
+  // which would make anything waiting on this hang, including signing out.
+  const registration = await navigator.serviceWorker.getRegistration()
+  return registration ? registration.pushManager.getSubscription() : null
 }
 
 /** Whether this device is subscribed right now. */

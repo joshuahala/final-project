@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { format, isToday } from 'date-fns'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { MoodButton } from '@/components/MoodButton'
 import { EventForm } from '@/components/EventForm'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { type Category } from '@/lib/api'
@@ -20,11 +21,14 @@ export function DayView({
   day,
   showSummary = true,
   heading,
+  moodFromLink = false,
 }: {
   day: Date
   showSummary?: boolean
   /** When set, shown on the left with the Add event button on the right, in one row. */
   heading?: ReactNode
+  /** Open the mood picker when the page was opened from the evening reminder (?mood=1). */
+  moodFromLink?: boolean
 }) {
   const [formOpen, setFormOpen] = useState(false)
   // The event being edited as it was when the form opened. The form itself gets the live version
@@ -65,14 +69,20 @@ export function DayView({
       {heading ? (
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">{heading}</div>
-          <Button onClick={openNew} disabled={categories.length === 0} className="shrink-0">
-            <Plus /> Add event
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <MoodButton day={day} openFromLink={moodFromLink} />
+            <Button onClick={openNew} disabled={categories.length === 0}>
+              <Plus /> Add event
+            </Button>
+          </div>
         </div>
       ) : (
-        <Button onClick={openNew} disabled={categories.length === 0} className="w-full sm:w-auto">
-          <Plus /> Add event
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button onClick={openNew} disabled={categories.length === 0} className="flex-1 sm:flex-none">
+            <Plus /> Add event
+          </Button>
+          <MoodButton day={day} openFromLink={moodFromLink} />
+        </div>
       )}
 
       {offlineUncached && <OfflineNotice what="This day" />}

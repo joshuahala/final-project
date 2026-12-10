@@ -29,7 +29,7 @@ self.addEventListener('push', (event) => {
   }
   event.waitUntil(
     self.registration.showNotification(payload.title ?? 'Timefulness', {
-      body: payload.body ?? 'How did your day go? Take a minute to log it.',
+      body: payload.body ?? 'How was your day? Log it and pick a mood.',
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       tag: 'daily-reminder', // a newer reminder replaces an unread older one
@@ -46,7 +46,9 @@ self.addEventListener('notificationclick', (event) => {
       const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const existing = open.find((c) => new URL(c.url).origin === self.location.origin)
       if (existing) {
-        await existing.focus()
+        const focused = await existing.focus()
+        // Open the page the notification points at (e.g. the mood picker), unless already there.
+        if (focused.url !== url) await focused.navigate(url).catch(() => {})
         return
       }
       await self.clients.openWindow(url)
