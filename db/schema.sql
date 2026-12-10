@@ -203,3 +203,29 @@ grant select, insert, update, delete on public.day_mood to authenticated;
 drop policy if exists own_rows on public.day_mood;
 create policy own_rows on public.day_mood for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- ---------------------------------------------------------------------------
+-- Goals. At most one per category: "at least" or "at most" an amount of time, per day or per week,
+-- on chosen weekdays. Deleting the category deletes its goal.
+-- (Added later; running this block is enough for an existing database.)
+-- ---------------------------------------------------------------------------
+create table if not exists public.goal (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  category_id bigint not null,
+  kind        text not null check (kind in ('at_least', 'at_most')),
+  period      text not null check (period in ('day', 'week')),
+  minutes     integer not null check (minutes > 0),
+  days        smallint[] not null,  -- weekdays the goal applies to: 0 = Sunday ... 6 = Saturday
+  start_date  date not null default current_date,  -- the person's local date; earlier days don't count
+  created_at  timestamptz not null default now(),
+  constraint goal_days_valid check (cardinality(days) between 1 and 7 and days <@ array[0, 1, 2, 3, 4, 5, 6]::smallint[]),
+  constraint goal_minutes_fit_period check (minutes <= case period when 'day' then 1440 else 10080 end),
+  constraint goal_category_fkey foreign key (user_id, category_id) references public.category (user_id, id) on delete cascade,
+  constraint goal_one_per_category unique (user_id, category_id)
+);
+alter table public.goal enable row level security;
+grant select, insert, update, delete on public.goal to authenticated;
+drop policy if exists own_rows on public.goal;
+create policy own_rows on public.goal for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));

@@ -37,6 +37,19 @@ export type AskResponse = {
   queries: { sql: string; rows?: number; error?: string }[]
 }
 
+/** A goal on one category: "at least" or "at most" an amount of time per day or week. */
+export type Goal = {
+  id: number
+  category_id: number
+  kind: 'at_least' | 'at_most'
+  period: 'day' | 'week'
+  minutes: number
+  days: number[] // weekdays it applies to: 0 = Sunday ... 6 = Saturday
+  start_date: string // yyyy-MM-dd, local. Earlier days don't count.
+}
+
+export type GoalInput = Pick<Goal, 'kind' | 'period' | 'minutes' | 'days'>
+
 /** Evening reminder settings. `hour` is the local hour of day (0-23). */
 export type ReminderSetting = {
   enabled: boolean
@@ -127,6 +140,12 @@ export const api = {
   exportAccount: () => request<unknown>('/account/export'),
   /** Permanently deletes the account and all its data. */
   deleteAccount: () => request<void>('/account', { method: 'DELETE' }),
+  getGoals: () => request<Goal[]>('/goals'),
+  createGoal: (input: GoalInput & { category_id: number; start_date: string }) =>
+    request<Goal>('/goals', { method: 'POST', body: JSON.stringify(input) }),
+  updateGoal: (id: number, input: GoalInput) =>
+    request<Goal>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  deleteGoal: (id: number) => request<void>(`/goals/${id}`, { method: 'DELETE' }),
   getReminder: () => request<ReminderSetting>('/reminder'),
   saveReminder: (input: ReminderSetting) =>
     request<ReminderSetting>('/reminder', { method: 'PUT', body: JSON.stringify(input) }),
