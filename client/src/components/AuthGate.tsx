@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,6 +13,28 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const user = useUser()
   if (useRecovering()) return <NewPassword />
   return user ? <>{children}</> : <Login />
+}
+
+/** A password box with a button to show what was typed. `shown` is shared so a pair of boxes toggles together. */
+function PasswordInput({
+  shown,
+  onToggle,
+  ...props
+}: { shown: boolean; onToggle: () => void } & Omit<React.ComponentProps<typeof Input>, 'type'>) {
+  return (
+    <div className="relative">
+      <Input {...props} type={shown ? 'text' : 'password'} className="pr-10" />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={shown ? 'Hide password' : 'Show password'}
+        aria-pressed={shown}
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
+      >
+        {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+      </button>
+    </div>
+  )
 }
 
 type Mode = 'sign-in' | 'sign-up' | 'forgot'
@@ -41,12 +64,16 @@ function Login() {
   const [mode, setMode] = useState<Mode>('sign-in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   function switchTo(next: Mode) {
     setMode(next)
+    setConfirm('')
+    setShowPassword(false)
     setError(null)
     setNotice(null)
   }
@@ -60,6 +87,10 @@ function Login() {
       if (mode === 'sign-in') {
         await sessionApi.signIn(email.trim(), password)
       } else if (mode === 'sign-up') {
+        if (password !== confirm) {
+          setError("The passwords don't match.")
+          return
+        }
         if ((await sessionApi.signUp(email.trim(), password)) === 'confirm-email') {
           setNotice('Check your email for a link to confirm your account, then sign in.')
           setMode('sign-in')
@@ -89,15 +120,30 @@ function Login() {
         {mode !== 'forgot' && (
           <div className="grid gap-1.5">
             <Label htmlFor="password">Password</Label>
-            <Input
+            <PasswordInput
               id="password"
-              type="password"
+              shown={showPassword}
+              onToggle={() => setShowPassword((v) => !v)}
               autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
               minLength={mode === 'sign-up' ? MIN_PASSWORD : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
             {mode === 'sign-up' && <p className="text-xs text-muted-foreground">At least {MIN_PASSWORD} characters.</p>}
+          </div>
+        )}
+        {mode === 'sign-up' && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="confirm-password">Confirm password</Label>
+            <PasswordInput
+              id="confirm-password"
+              shown={showPassword}
+              onToggle={() => setShowPassword((v) => !v)}
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+            {confirm && password !== confirm && <p className="text-xs text-destructive">Passwords don't match yet.</p>}
           </div>
         )}
         {mode === 'sign-up' && (
@@ -112,7 +158,7 @@ function Login() {
             {error}
           </p>
         )}
-        <Button type="submit" disabled={busy || !email || (mode !== 'forgot' && !password)}>
+        <Button type="submit" disabled={busy || !email || (mode !== 'forgot' && !password) || (mode === 'sign-up' && !confirm)}>
           {busy ? busyLabel : button}
         </Button>
       </form>
@@ -139,12 +185,18 @@ function Login() {
 /** Shown after following a password reset link. */
 function NewPassword() {
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    if (password !== confirm) {
+      setError("The passwords don't match.")
+      return
+    }
     setBusy(true)
     try {
       await sessionApi.setNewPassword(password)
@@ -159,9 +211,10 @@ function NewPassword() {
       <form onSubmit={submit} className="grid gap-4">
         <div className="grid gap-1.5">
           <Label htmlFor="new-password">New password</Label>
-          <Input
+          <PasswordInput
             id="new-password"
-            type="password"
+            shown={showPassword}
+            onToggle={() => setShowPassword((v) => !v)}
             autoComplete="new-password"
             minLength={MIN_PASSWORD}
             value={password}
@@ -170,12 +223,24 @@ function NewPassword() {
           />
           <p className="text-xs text-muted-foreground">At least {MIN_PASSWORD} characters.</p>
         </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="confirm-new-password">Confirm new password</Label>
+          <PasswordInput
+            id="confirm-new-password"
+            shown={showPassword}
+            onToggle={() => setShowPassword((v) => !v)}
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
+          {confirm && password !== confirm && <p className="text-xs text-destructive">Passwords don't match yet.</p>}
+        </div>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
-        <Button type="submit" disabled={busy || password.length < MIN_PASSWORD}>
+        <Button type="submit" disabled={busy || password.length < MIN_PASSWORD || !confirm}>
           {busy ? 'Saving...' : 'Save password'}
         </Button>
       </form>
