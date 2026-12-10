@@ -6,6 +6,7 @@ import { AiLogDialog } from '@/components/AiLogDialog'
 import { useDayData } from '@/lib/useDayData'
 import { useOnline } from '@/lib/useOnline'
 import { DayView } from '@/components/DayView'
+import { TodayGoals } from '@/components/TodayGoals'
 
 export default function Today() {
   const [day, setDay] = useState(() => startOfDay(new Date()))
@@ -42,6 +43,8 @@ export default function Today() {
       >
         <Sparkles /> Log with AI
       </Button>
+
+      {isToday(day) && <TodayGoals />}
 
       <DayView day={day} moodFromLink />
       <AiLogDialog open={aiOpen} onOpenChange={setAiOpen} categories={categories} />

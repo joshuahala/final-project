@@ -116,7 +116,7 @@ Static serving: `index.html`, `sw.js`, the manifest and icons are sent with `no-
 
 ## Goals
 
-A person can set one goal per category: "at least" or "at most" an amount of time, per day or per week, on chosen weekdays. The `goal` table stores `kind`, `period`, `minutes`, `days` (0 = Sunday ... 6 = Saturday) and a `start_date`; it is unique on `(user_id, category_id)` and rows are deleted with their category. The Goals page (Reports > Goals) lists them with a progress bar; a goal's page shows the week day by day with a dashed line at the goal (or a weekly goal's even daily share), and how the last weeks went.
+A person can set one goal per category: "at least" or "at most" an amount of time, per day or per week, on chosen weekdays. The `goal` table stores `kind`, `period`, `minutes`, `days` (0 = Sunday ... 6 = Saturday) and a `start_date`; it is unique on `(user_id, category_id)` and rows are deleted with their category. The Today page shows a "Goals today" card (goals that count today, unfinished ones first). The Goals page (Reports > Goals) lists them with a progress bar; a goal's page shows the week day by day with a dashed line at the goal (or a weekly goal's even daily share), and how the last weeks went.
 
 All progress rules are pure functions in `client/src/lib/goals.ts` (with tests): weeks start on Monday; time counts on the day an event started, in local time; days before the start date don't count, and a weekly target is scaled to the days that do count in the first week; an "at least" goal is judged against finished days (today is still in progress) while an "at most" goal is judged through the end of today. Past weeks are judged against the goal as it is now. Goals are online-only to edit, and saved on the device for viewing offline.
 
