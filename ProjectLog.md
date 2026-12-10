@@ -12,7 +12,12 @@
 | 12/3/26   | Event page stats, heatmap, and AI querying    | 1     |
 | 12/4/26   | Start implementing PWA                        | 1     |
 | 12/4/26   | Convert to PWA                                | 2     |
-| 12/4/26   | Add multi-user support                        | 3     |
-| 12/4/26   | Improved multi-user and sign up, add darkmode | 2     |
-| 12/4/26   | Add demo account and data                     | 1     |
-| **Total** |                                               | 18    |
+| 12/5/26   | Talk to family member and get ideas           | 0.5   |
+| 12/7/26   | Add multi-user support                        | 3     |
+| 12/7/26   | Improved multi-user and sign up, add darkmode | 2     |
+| 12/7/26   | Add demo account and data                     | 1     |
+| 12/7/26   | Consult with friend and get feedback          | 0.5   |
+| 12/9/26   | User testing                                  | 0.5   |
+| 12/9/26   | Add reminders                                 | 1     |
+| 12/9/26   | Design logo                                   | 1     |
+| **Total** |                                               | 21.5  |
