@@ -113,6 +113,14 @@ Static serving: `index.html`, `sw.js`, the manifest and icons are sent with `no-
 - **Log with AI (`/ai/parse`):** the user types or pastes what they did. The server sends it to OpenAI with the user's categories and recent event names, using structured outputs, so the reply is validated JSON. The proposals are shown for review and edit; only approved ones are saved through `/ai/events`.
 - **Ask AI (`/ai/ask`):** a loop of up to 6 steps in which the model calls a `run_sql` tool with one SELECT. The query runs through the database function `ai_query`, as a role that can only SELECT from `event` and `category`, with a 5 second timeout and a 200 row cap. The model's answer comes back with the SQL it ran. The system prompt carries the user's local date and time zone.
 
+## Evening reminders (web push)
+
+- **Settings:** each person has one `reminder` row (enabled, local hour, IANA time zone, last day sent) and one `push_subscription` row per device. Both are protected by row level security. The Settings > Reminders dialog asks for notification permission after a tap, subscribes the device with the server's public VAPID key, and saves the hour.
+- **Service worker:** `client/sw/sw.ts` (built with vite-plugin-pwa `injectManifest`) keeps the precaching and SPA fallback and adds `push` and `notificationclick` handlers.
+- **Hourly job:** an EventBridge Scheduler rule runs every hour on the hour. Lambda Web Adapter forwards that event as `POST /internal/send-reminders` (`AWS_LWA_PASS_THROUGH_PATH`), and the body carries the shared secret (`REMINDER_JOB_SECRET`). The job (`server/src/reminders.ts`) finds people whose local hour is their reminder hour, who haven't been reminded today and haven't logged an event today, and sends with `web-push`. Subscriptions the push service reports as gone (404/410) are deleted.
+- **Set up on AWS:** add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `REMINDER_JOB_SECRET` and `AWS_LWA_PASS_THROUGH_PATH=/internal/send-reminders` to the Lambda, and create a schedule `cron(0 * * * ? *)` targeting the function with input `{"secret": "<REMINDER_JOB_SECRET>"}`.
+- **Signing out** unsubscribes the device so the next person on it doesn't get the reminder. On iPhone, push only works after the app is added to the Home Screen.
+
 ## Environments and configuration
 
 - **Local:** `npm run dev` in `server/` (port 3000) and in `client/` (Vite proxies `/api` to the server). Settings live in the root `.env` (see `.env.example`): the server reads it, and the client build reads the `VITE_` variables from it.

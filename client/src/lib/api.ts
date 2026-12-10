@@ -37,6 +37,13 @@ export type AskResponse = {
   queries: { sql: string; rows?: number; error?: string }[]
 }
 
+/** Evening reminder settings. `hour` is the local hour of day (0-23). */
+export type ReminderSetting = {
+  enabled: boolean
+  hour: number
+  time_zone: string // IANA name, e.g. America/Denver
+}
+
 export type EventInput = {
   description: string
   start_time: string // ISO string with offset (toISOString() is fine)
@@ -116,6 +123,14 @@ export const api = {
   exportAccount: () => request<unknown>('/account/export'),
   /** Permanently deletes the account and all its data. */
   deleteAccount: () => request<void>('/account', { method: 'DELETE' }),
+  getReminder: () => request<ReminderSetting>('/reminder'),
+  saveReminder: (input: ReminderSetting) =>
+    request<ReminderSetting>('/reminder', { method: 'PUT', body: JSON.stringify(input) }),
+  getPushKey: () => request<{ key: string }>('/push/key'),
+  savePushSubscription: (subscription: PushSubscriptionJSON) =>
+    request<void>('/push/subscription', { method: 'POST', body: JSON.stringify(subscription) }),
+  deletePushSubscription: (endpoint: string) =>
+    request<void>('/push/subscription', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
   deleteEvent: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
   /** Removes the event created with this client_id, if there is one. Succeeds either way. */
   deleteEventByClientId: (clientId: string) =>

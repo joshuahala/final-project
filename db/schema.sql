@@ -151,3 +151,35 @@ as $$
 $$;
 revoke all on function public.ai_use(uuid, integer) from public, anon, authenticated;
 grant execute on function public.ai_use(uuid, integer) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Evening reminders (web push). One settings row per person, one subscription row per device.
+-- A scheduled job runs hourly and calls the server, which sends the reminders that are due.
+-- ---------------------------------------------------------------------------
+create table if not exists public.reminder (
+  user_id      uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  enabled      boolean not null default false,
+  hour         smallint not null default 20 check (hour between 0 and 23),  -- local hour of day
+  time_zone    text not null default 'UTC',                                 -- IANA name, e.g. America/Denver
+  last_sent_on date                                                          -- local date of the last reminder
+);
+
+create table if not exists public.push_subscription (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  endpoint   text not null unique,
+  p256dh     text not null,
+  auth       text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscription_user_idx on public.push_subscription (user_id);
+
+alter table public.reminder enable row level security;
+alter table public.push_subscription enable row level security;
+grant select, insert, update, delete on public.reminder, public.push_subscription to authenticated;
+drop policy if exists own_rows on public.reminder;
+drop policy if exists own_rows on public.push_subscription;
+create policy own_rows on public.reminder for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy own_rows on public.push_subscription for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
