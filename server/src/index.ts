@@ -9,6 +9,14 @@ import { createUserClient, supabase, verifyToken } from "./supabase.js";
 import { parseDayText } from "./ai.js";
 import { askQuestion } from "./ask.js";
 import { createRequireUser } from "./auth.js";
+import {
+  deleteSubscription,
+  getPushKey,
+  getReminder,
+  postSubscription,
+  putReminder,
+  sendRemindersJob,
+} from "./push.js";
 
 const isProd = process.env.NODE_ENV === "production";
 const aiDailyLimit = Number(process.env.AI_DAILY_LIMIT) || DEFAULT_DAILY_LIMIT;
@@ -295,11 +303,22 @@ api.delete("/events/:id", async (req, res) => {
   res.status(204).end();
 });
 
+// Evening reminders (web push): settings, and this device's push subscription.
+api.get("/push/key", getPushKey);
+api.get("/reminder", getReminder);
+api.put("/reminder", putReminder);
+api.post("/push/subscription", postSubscription);
+api.delete("/push/subscription", deleteSubscription);
+
 api.use((_req, res) => {
   res.status(404).json({ error: "Not found" });
 });
 
 app.use("/api", api);
+
+// Hourly job that sends the reminders that are due (see push.ts). Not under /api: the schedule
+// reaches it through Lambda Web Adapter's pass-through path (AWS_LWA_PASS_THROUGH_PATH).
+app.post("/internal/send-reminders", sendRemindersJob);
 
 // Serve the built React app (client/dist) when it exists, with SPA fallback to index.html.
 const clientDist = path.resolve(__dirname, "../../client/dist");

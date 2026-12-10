@@ -14,6 +14,14 @@ export default defineConfig({
     VitePWA({
       // Ask the user before swapping in a new version, so an update never reloads mid-edit.
       registerType: 'prompt',
+      // Our own service worker (sw/sw.ts): the same caching as before, plus evening reminders.
+      strategies: 'injectManifest',
+      srcDir: 'sw',
+      filename: 'sw.ts',
+      injectManifest: {
+        // /api is deliberately not cached. The query cache and the outbox own the data.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+      },
       manifest: {
         name: 'Timefulness',
         short_name: 'Timefulness',
@@ -28,13 +36,6 @@ export default defineConfig({
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
-      },
-      workbox: {
-        // Single-page app: any page navigation gets the cached shell, but never the API.
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
-        // /api is deliberately not cached here. The query cache and the outbox own the data.
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
       },
     }),
   ],

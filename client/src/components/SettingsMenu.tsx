@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, Monitor, Moon, Settings, Sun, Tags, UserRound } from 'lucide-react'
+import { Bell, LogOut, Monitor, Moon, Settings, Sun, Tags, UserRound } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { AccountDialog } from '@/components/AccountDialog'
 import { CategoriesDialog } from '@/components/CategoriesDialog'
+import { RemindersDialog } from '@/components/RemindersDialog'
 import { outbox } from '@/lib/outbox'
 import { useUser } from '@/lib/session'
 import { signOutAndWipe } from '@/lib/wipeDevice'
@@ -46,6 +47,7 @@ function ThemePicker() {
 export function SettingsMenu() {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [remindersOpen, setRemindersOpen] = useState(false)
   const queryClient = useQueryClient()
   const user = useUser()
 
@@ -72,6 +74,9 @@ export function SettingsMenu() {
           <DropdownMenuItem onClick={() => setCategoriesOpen(true)}>
             <Tags /> Categories
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setRemindersOpen(true)}>
+            <Bell /> Reminders
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <ThemePicker />
           <DropdownMenuSeparator />
@@ -85,6 +90,7 @@ export function SettingsMenu() {
         </DropdownMenuContent>
       </DropdownMenu>
       <CategoriesDialog open={categoriesOpen} onOpenChange={setCategoriesOpen} />
+      <RemindersDialog open={remindersOpen} onOpenChange={setRemindersOpen} />
       <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} />
     </>
   )
