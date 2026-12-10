@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Logo } from '@/components/Logo'
 import { sessionApi, useRecovering, useUser } from '@/lib/session'
 
 const MIN_PASSWORD = 8
@@ -25,7 +26,10 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
       <div className="grid w-full max-w-sm gap-4 rounded-xl border p-6">
-        <h1 className="text-lg font-semibold">Timefulness</h1>
+        <h1 className="flex items-center gap-2 text-lg font-semibold">
+          <Logo className="size-8" />
+          Timefulness
+        </h1>
         <h2 className="text-sm text-muted-foreground">{title}</h2>
         {children}
       </div>

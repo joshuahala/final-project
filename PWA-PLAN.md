@@ -132,7 +132,7 @@
 
 **As built:**
 - `vite-plugin-pwa` 2.0 with `registerType: 'prompt'`; `UpdatePrompt` shows a sonner toast with a Reload button. Nothing reloads on its own.
-- Placeholder icons (a white clock on the brand purple) come from `client/scripts/make-icons.mjs`. Replace the PNGs whenever real artwork exists. The artwork stays within the center 80%, so one image serves as the maskable icon too.
+- Icons are generated from `src/assets/time_logo_black_512.png` by `client/scripts/make-icons.py`. The artwork (maskable version) stays within the center 80%, so one image serves as the maskable icon too.
 - Express sends `no-cache` for everything except `/assets/*` (`immutable`, 1 year). A request for a missing file with an extension returns 404 instead of `index.html`. Checked by running the built server and curling the routes.
 - `/api` is not touched by the service worker (not precached, excluded from the navigation fallback).
 - Not yet checked on a real device: Lighthouse, installing on Android/iOS, an airplane-mode cold start, and the update toast after a second deploy.

@@ -12,6 +12,7 @@ import { SettingsMenu } from '@/components/SettingsMenu'
 import { Toaster } from '@/components/ui/sonner'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { cn } from '@/lib/utils'
+import { Logo } from '@/components/Logo'
 import Today from '@/pages/Today'
 import HistoryPage from '@/pages/History'
 import Reports from '@/pages/Reports'
@@ -74,7 +75,10 @@ export default function App() {
         <div className="min-h-screen bg-background text-foreground">
           <header className="border-b">
             <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-              <span className="font-semibold">Timefulness</span>
+              <span className="flex items-center gap-2 font-semibold">
+                <Logo className="size-7" />
+                Timefulness
+              </span>
               <div className="flex items-center gap-1">
                 <SyncIndicator />
                 <Nav className="hidden gap-1 sm:flex" />
