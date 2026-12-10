@@ -88,7 +88,7 @@ export default function App() {
             </div>
           </header>
 
-          <main className="mx-auto max-w-3xl px-4 py-6 pb-24 sm:pb-6">
+          <main className="mx-auto max-w-3xl px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-6">
             <Routes>
               <Route path="/" element={<Today />} />
               <Route path="/history" element={<HistoryPage />} />
@@ -101,7 +101,7 @@ export default function App() {
             </Routes>
           </main>
 
-          <Nav mobile className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background sm:hidden" />
+          <Nav mobile className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background pb-[max(env(safe-area-inset-bottom),0.5rem)] sm:hidden" />
         </div>
       </BrowserRouter>
       </OutboxReady>
