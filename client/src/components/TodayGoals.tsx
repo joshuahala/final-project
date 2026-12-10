@@ -71,16 +71,25 @@ export function TodayGoals() {
   return (
     <section className="space-y-2 rounded-lg border p-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-medium">
-          <Target className="size-4 text-muted-foreground" /> Goals today
-          <span className="font-normal text-muted-foreground">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={!collapsed}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-medium"
+        >
+          <Target className="size-4 shrink-0 text-muted-foreground" /> Goals today
+          <span className="truncate font-normal text-muted-foreground">
             · {done} of {items.length} on track
           </span>
-        </h2>
-        <Link to="/reports/goals" className="text-xs text-muted-foreground hover:text-foreground">
-          All goals
-        </Link>
+          <ChevronDown className={cn('ml-auto size-4 shrink-0 text-muted-foreground transition-transform', collapsed && '-rotate-90')} />
+        </button>
+        {!collapsed && (
+          <Link to="/reports/goals" className="shrink-0 text-xs text-muted-foreground hover:text-foreground">
+            All goals
+          </Link>
+        )}
       </div>
+      {!collapsed && (
       <ul className="divide-y">
         {items.map(({ goal, category, progress }) => (
           <li key={goal.id}>
