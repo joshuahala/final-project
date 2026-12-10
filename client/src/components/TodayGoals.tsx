@@ -86,7 +86,10 @@ export function TodayGoals() {
             <Link to={`/reports/goals/${goal.id}`} className="block space-y-1.5 py-2 first:pt-0 last:pb-0">
               <div className="flex items-center gap-2 text-sm">
                 <span className={cn('size-2.5 shrink-0 rounded-full', categoryStyle(category?.color).dot)} />
-                <span className="flex-1 truncate font-medium">{category?.description ?? 'Unknown category'}</span>
+                <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                  <span className="truncate font-medium">{category?.description ?? 'Unknown category'}</span>
+                  <span className={cn('shrink-0 text-xs', STATUS_TEXT[progress.status])}>{progress.message}</span>
+                </span>
                 {progress.status === 'met' && <Check className="size-4 text-green-500" />}
                 {progress.target > 0 && (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -95,9 +98,7 @@ export function TodayGoals() {
                 )}
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
               </div>
-              <GoalBar progress={progress} kind={goal.kind} className="h-2" />
-              <p className={cn('text-xs', STATUS_TEXT[progress.status])}>{progress.message}</p>
-            </Link>
+              <GoalBar progress={progress} kind={goal.kind} className="h-2" />            </Link>
           </li>
         ))}
       </ul>
