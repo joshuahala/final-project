@@ -27,3 +27,8 @@ export function isBannerDue(nag: InstallNag, now: number): boolean {
 export function isIosDevice(userAgent: string, platform: string, touchPoints: number): boolean {
   return /iPhone|iPad|iPod/.test(userAgent) || (platform === 'MacIntel' && touchPoints > 1)
 }
+
+/** A phone or tablet, as opposed to a computer: iOS, Android, or a touch-only primary pointer. */
+export function isMobileDevice(userAgent: string, ios: boolean, coarsePointer: boolean): boolean {
+  return ios || /Android/i.test(userAgent) || coarsePointer
+}

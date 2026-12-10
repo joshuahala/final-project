@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { createListeners } from '@/lib/listeners'
-import { isBannerDue, isIosDevice, parseNag, type InstallNag } from '@/lib/installLogic'
+import { isBannerDue, isIosDevice, isMobileDevice, parseNag, type InstallNag } from '@/lib/installLogic'
 
 // Installing is per device, so what we remember here lives on this device, not the account.
 
@@ -53,6 +53,7 @@ window.addEventListener('appinstalled', () => {
 })
 
 const ios = isIosDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
+const mobile = isMobileDevice(navigator.userAgent, ios, window.matchMedia('(hover: none) and (pointer: coarse)').matches)
 
 export function useInstall() {
   useSyncExternalStore(changes.subscribe, () => version)
@@ -90,8 +91,8 @@ export function useInstall() {
     needsManualSteps,
     /** Worth showing install UI: one tap is possible, or iOS steps are needed. */
     available: !installed && (canPrompt || needsManualSteps),
-    /** The banner is due (not installed, and not recently dismissed). */
-    bannerDue: !installed && (canPrompt || needsManualSteps) && isBannerDue(nag, Date.now()),
+    /** The banner is due: on a phone or tablet, not installed, and not recently dismissed. */
+    bannerDue: mobile && !installed && (canPrompt || needsManualSteps) && isBannerDue(nag, Date.now()),
     promptInstall,
     dismissBanner,
   }
