@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ChevronDown, ChevronRight, Target } from 'lucide-react'
 import { GoalBar } from '@/components/GoalBar'
@@ -32,7 +32,16 @@ export function TodayGoals() {
   const { data: categories = [] } = useCategories()
   const events = useAllEvents()
   const now = useNow()
-  const [collapsed, setCollapsed] = useState(true) // always starts closed; opening it lasts until you leave the page
+  const [collapsed, setCollapsed] = useState(true) // always starts closed
+
+  // Closed again whenever you come back to the app, not only when you navigate to this page.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setCollapsed(true)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
 
   const items = (goals.data ?? [])
     .map((goal) => ({
