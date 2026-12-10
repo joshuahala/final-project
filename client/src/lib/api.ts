@@ -56,6 +56,8 @@ export type ReminderSetting = {
   hour: number
   time_zone: string // IANA name, e.g. America/Denver
   skip_if_logged: boolean // true: no reminder if they already logged an event today
+  morning_enabled: boolean // morning "have a good day" message
+  morning_hour: number
 }
 
 /** How the day felt, 1 (rough) to 5 (great). `day` is the person's local date, yyyy-MM-dd. */

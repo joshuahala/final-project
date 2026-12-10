@@ -30,12 +30,22 @@ const settingSchema = z.object({
   hour: z.number().int().min(0).max(23),
   time_zone: z.string().refine(isValidTimeZone, "Unknown time zone"),
   skip_if_logged: z.boolean(),
+  morning_enabled: z.boolean(),
+  morning_hour: z.number().int().min(0).max(23),
 });
 
-const DEFAULT_SETTING = { enabled: false, hour: 20, time_zone: "UTC", skip_if_logged: true };
+const SETTING_COLUMNS = "enabled, hour, time_zone, skip_if_logged, morning_enabled, morning_hour";
+const DEFAULT_SETTING = {
+  enabled: false,
+  hour: 20,
+  time_zone: "UTC",
+  skip_if_logged: true,
+  morning_enabled: false,
+  morning_hour: 8,
+};
 
 export async function getReminder(req: Request, res: Response) {
-  const { data, error } = await req.db.from("reminder").select("enabled, hour, time_zone, skip_if_logged").maybeSingle();
+  const { data, error } = await req.db.from("reminder").select(SETTING_COLUMNS).maybeSingle();
   if (error) return res.status(500).json({ error: error.message });
   res.json(data ?? DEFAULT_SETTING);
 }
@@ -46,7 +56,7 @@ export async function putReminder(req: Request, res: Response) {
   const { data, error } = await req.db
     .from("reminder")
     .upsert({ user_id: req.userId, ...parsed.data }, { onConflict: "user_id" })
-    .select("enabled, hour, time_zone, skip_if_logged")
+    .select(SETTING_COLUMNS)
     .single();
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);
@@ -84,8 +94,8 @@ const realDeps: ReminderDeps = {
   async listEnabled() {
     const { data, error } = await supabase
       .from("reminder")
-      .select("user_id, hour, time_zone, skip_if_logged, last_sent_on")
-      .eq("enabled", true);
+      .select("user_id, enabled, hour, time_zone, skip_if_logged, last_sent_on, morning_enabled, morning_hour, morning_last_sent_on")
+      .or("enabled.eq.true,morning_enabled.eq.true");
     if (error) throw error;
     return data;
   },
@@ -108,14 +118,15 @@ const realDeps: ReminderDeps = {
   },
   async send(sub, payload) {
     await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, {
-      TTL: 60 * 60, // an evening reminder that arrives an hour late is no use
+      TTL: 60 * 60, // a reminder that arrives an hour late is no use
     });
   },
   async deleteSubscription(id) {
     await supabase.from("push_subscription").delete().eq("id", id);
   },
-  async markSent(userId, localDate) {
-    const { error } = await supabase.from("reminder").update({ last_sent_on: localDate }).eq("user_id", userId);
+  async markSent(userId, localDate, kind) {
+    const column = kind === "morning" ? "morning_last_sent_on" : "last_sent_on";
+    const { error } = await supabase.from("reminder").update({ [column]: localDate }).eq("user_id", userId);
     if (error) throw error;
   },
 };

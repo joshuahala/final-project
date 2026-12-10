@@ -33,10 +33,14 @@ describe("local time helpers", () => {
 
 const setting = (over: Partial<ReminderSetting> = {}): ReminderSetting => ({
   user_id: "u1",
+  enabled: true,
   hour: 20,
   time_zone: DENVER,
   skip_if_logged: true,
   last_sent_on: null,
+  morning_enabled: false,
+  morning_hour: 8,
+  morning_last_sent_on: null,
   ...over,
 });
 
@@ -110,6 +114,31 @@ describe("runReminders", () => {
     const { deps, calls } = fakeDeps({ subs: [] });
     await runReminders(deps);
     assert.deepEqual(calls.marked, []);
+  });
+
+  it("sends the morning message at the morning hour, even if they logged and evening is off", async () => {
+    const payloads: string[] = [];
+    const marked: string[] = [];
+    const { deps } = fakeDeps({
+      now: () => new Date("2026-12-10T15:00:00Z"), // 8 am in Denver
+      logged: true,
+      listEnabled: async () => [setting({ enabled: false, morning_enabled: true })],
+      send: async (_s, payload) => void payloads.push(payload),
+      markSent: async (_u, d, kind) => void marked.push(`${kind}:${d}`),
+    });
+    const r = await runReminders(deps);
+    assert.equal(r.sent, 1);
+    assert.equal(JSON.parse(payloads[0]).title, "Good morning!");
+    assert.deepEqual(marked, ["morning:2026-12-10"]);
+  });
+
+  it("does not send the morning message twice in a day or when it's off", async () => {
+    const morning = new Date("2026-12-10T15:00:00Z");
+    const sent: string[] = [];
+    const base = { now: () => morning, send: async (s: PushSub) => void sent.push(s.endpoint) };
+    await runReminders(fakeDeps({ ...base, listEnabled: async () => [setting({ enabled: false, morning_enabled: true, morning_last_sent_on: "2026-12-10" })] }).deps);
+    await runReminders(fakeDeps({ ...base, listEnabled: async () => [setting({ enabled: false })] }).deps);
+    assert.deepEqual(sent, []);
   });
 
   it("keeps going when one person's reminder throws", async () => {

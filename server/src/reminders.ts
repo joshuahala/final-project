@@ -1,14 +1,20 @@
-// Evening reminders. A scheduled job calls runReminders once an hour. A person is reminded when
+// Evening and morning reminders. A scheduled job calls runReminders once an hour. A person is reminded when
 // their local hour equals the hour they chose, they haven't been reminded today, and they haven't
 // logged anything today. The time logic is pure so it can be tested without a database.
 
 export type ReminderSetting = {
   user_id: string;
+  enabled: boolean; // evening reminder on
   hour: number;
   time_zone: string;
   skip_if_logged: boolean; // don't remind someone who already logged an event today
   last_sent_on: string | null; // local date, yyyy-MM-dd
+  morning_enabled: boolean; // morning pep-talk on
+  morning_hour: number;
+  morning_last_sent_on: string | null;
 };
+
+export type ReminderKind = "evening" | "morning";
 
 export type PushSub = { id: number; endpoint: string; p256dh: string; auth: string };
 
@@ -78,6 +84,15 @@ export function isDue(setting: ReminderSetting, now: Date): boolean {
   return localHour(now, setting.time_zone) === setting.hour && setting.last_sent_on !== localDate(now, setting.time_zone);
 }
 
+/** Same check for the morning message. */
+export function isMorningDue(setting: ReminderSetting, now: Date): boolean {
+  if (!isValidTimeZone(setting.time_zone)) return false;
+  return (
+    localHour(now, setting.time_zone) === setting.morning_hour &&
+    setting.morning_last_sent_on !== localDate(now, setting.time_zone)
+  );
+}
+
 export type ReminderDeps = {
   now: () => Date;
   /** Settings of everyone who has reminders turned on. */
@@ -88,7 +103,7 @@ export type ReminderDeps = {
   /** Resolves when sent. Rejects with a statusCode when the push service refuses. */
   send: (sub: PushSub, payload: string) => Promise<void>;
   deleteSubscription: (id: number) => Promise<void>;
-  markSent: (userId: string, localDate: string) => Promise<void>;
+  markSent: (userId: string, localDate: string, kind: ReminderKind) => Promise<void>;
 };
 
 export const REMINDER_PAYLOAD = JSON.stringify({
@@ -97,37 +112,61 @@ export const REMINDER_PAYLOAD = JSON.stringify({
   url: "/?mood=1",
 });
 
+export const MORNING_PAYLOAD = JSON.stringify({
+  title: "Good morning!",
+  body: "Have a good day and accomplish your goals.",
+  url: "/",
+});
+
+/** Sends to every device of the person. True if at least one device got it. */
+async function deliver(deps: ReminderDeps, userId: string, payload: string): Promise<boolean> {
+  let delivered = false;
+  for (const sub of await deps.subscriptionsFor(userId)) {
+    try {
+      await deps.send(sub, payload);
+      delivered = true;
+    } catch (e) {
+      const status = (e as { statusCode?: number }).statusCode;
+      // 404 / 410: the device unsubscribed or the browser dropped it. It will never work again.
+      if (status === 404 || status === 410) await deps.deleteSubscription(sub.id);
+      else console.error("Push failed", status ?? e);
+    }
+  }
+  return delivered;
+}
+
 export async function runReminders(deps: ReminderDeps): Promise<{ checked: number; sent: number; skipped: number }> {
   const now = deps.now();
   const result = { checked: 0, sent: 0, skipped: 0 };
   for (const setting of await deps.listEnabled()) {
     result.checked++;
+    const today = isValidTimeZone(setting.time_zone) ? localDate(now, setting.time_zone) : "";
+
+    // Morning message: always sent when due, whatever they've logged.
     try {
-      if (!isDue(setting, now)) continue;
-      const today = localDate(now, setting.time_zone);
+      if (setting.morning_enabled && isMorningDue(setting, now)) {
+        if (await deliver(deps, setting.user_id, MORNING_PAYLOAD)) {
+          await deps.markSent(setting.user_id, today, "morning");
+          result.sent++;
+        }
+      }
+    } catch (e) {
+      console.error("Morning reminder failed for a user", e);
+    }
+
+    try {
+      if (!setting.enabled || !isDue(setting, now)) continue;
 
       // Already logged something today: nothing to remind about (unless they asked for it anyway).
       if (setting.skip_if_logged && await deps.hasEventSince(setting.user_id, localDayStart(now, setting.time_zone))) {
-        await deps.markSent(setting.user_id, today);
+        await deps.markSent(setting.user_id, today, "evening");
         result.skipped++;
         continue;
       }
 
-      let delivered = false;
-      for (const sub of await deps.subscriptionsFor(setting.user_id)) {
-        try {
-          await deps.send(sub, REMINDER_PAYLOAD);
-          delivered = true;
-        } catch (e) {
-          const status = (e as { statusCode?: number }).statusCode;
-          // 404 / 410: the device unsubscribed or the browser dropped it. It will never work again.
-          if (status === 404 || status === 410) await deps.deleteSubscription(sub.id);
-          else console.error("Push failed", status ?? e);
-        }
-      }
       // Only count it as reminded if a device actually got it (a repeat run in the same hour can retry).
-      if (delivered) {
-        await deps.markSent(setting.user_id, today);
+      if (await deliver(deps, setting.user_id, REMINDER_PAYLOAD)) {
+        await deps.markSent(setting.user_id, today, "evening");
         result.sent++;
       }
     } catch (e) {

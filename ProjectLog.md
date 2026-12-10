@@ -24,4 +24,5 @@
 | 12/9/26   | Design logo                                   | 1     |
 | 12/9/26   | Add mood tracking                             | 1     |
 | 12/9/26   | Add goals                                     | 1     |
-| **Total** |                                               | 24.5  |
+| 12/9/26   | Testing                                       | 0.5   |
+| **Total** |                                               | 25    |

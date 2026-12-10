@@ -14,9 +14,9 @@ export function RemindersDialog({ open, onOpenChange }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Evening reminder</DialogTitle>
+          <DialogTitle>Reminders</DialogTitle>
           <DialogDescription>
-            Get a notification on this device to log your day.
+            Get a morning boost and an evening nudge to log your day, on this device.
           </DialogDescription>
         </DialogHeader>
         {open && <ReminderSettings />}
@@ -42,11 +42,12 @@ function ReminderSettings() {
   }, [])
 
   const save = useMutation({
-    mutationFn: async (next: { enabled: boolean; hour: number; skip_if_logged: boolean }) => {
+    mutationFn: async (next: Omit<ReminderSetting, 'time_zone'>) => {
       const input: ReminderSetting = { ...next, time_zone: timeZone }
-      if (next.enabled) await subscribeThisDevice()
+      const anyOn = next.enabled || next.morning_enabled
+      if (anyOn) await subscribeThisDevice()
       const saved = await api.saveReminder(input)
-      if (!next.enabled) await unsubscribeThisDevice()
+      if (!anyOn) await unsubscribeThisDevice()
       return saved
     },
     onSuccess: async (saved) => {
@@ -68,56 +69,97 @@ function ReminderSettings() {
   if (isPending) return <p className="text-sm text-muted-foreground">Loading...</p>
   if (isError) return <p className="text-sm text-destructive">Couldn't load your reminder. {error.message}</p>
 
-  const on = setting.enabled && subscribed === true
-  const hour = setting.hour
-  const skip = setting.skip_if_logged
+  const change = (patch: Partial<Omit<ReminderSetting, 'time_zone'>>) =>
+    save.mutate({
+      enabled: setting.enabled,
+      hour: setting.hour,
+      skip_if_logged: setting.skip_if_logged,
+      morning_enabled: setting.morning_enabled,
+      morning_hour: setting.morning_hour,
+      ...patch,
+    })
+  const busy = !online || save.isPending || subscribed === null
+  const anyOn = setting.enabled || setting.morning_enabled
+
+  const hourSelect = (id: string, value: number, onPick: (h: number) => void) => (
+    <select
+      id={id}
+      className="h-9 rounded-md border bg-background px-2 text-sm"
+      value={value}
+      disabled={busy}
+      onChange={(e) => onPick(Number(e.target.value))}
+    >
+      {Array.from({ length: 24 }, (_, h) => (
+        <option key={h} value={h}>
+          {hourLabel(h)}
+        </option>
+      ))}
+    </select>
+  )
 
   return (
     <div className="grid gap-4">
       <div className="grid gap-1.5">
-        <label htmlFor="reminder-hour" className="text-sm font-medium">
-          Remind me at
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={setting.morning_enabled}
+            disabled={busy}
+            onChange={(e) => change({ morning_enabled: e.target.checked })}
+          />
+          Morning reminder
         </label>
-        <select
-          id="reminder-hour"
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-          value={hour}
-          disabled={!online || save.isPending}
-          onChange={(e) => save.mutate({ enabled: setting.enabled, hour: Number(e.target.value), skip_if_logged: skip })}
-        >
-          {Array.from({ length: 24 }, (_, h) => (
-            <option key={h} value={h}>
-              {hourLabel(h)}
-            </option>
-          ))}
-        </select>
-        <p className="text-xs text-muted-foreground">Your local time ({timeZone}). Reminders go out on the hour.</p>
+        <p className="text-xs text-muted-foreground">Have a good day and accomplish your goals.</p>
+        {setting.morning_enabled && (
+          <div className="grid gap-1.5">
+            <label htmlFor="morning-hour" className="text-sm">Send at</label>
+            {hourSelect('morning-hour', setting.morning_hour, (h) => change({ morning_hour: h }))}
+          </div>
+        )}
       </div>
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-1"
-          checked={skip}
-          disabled={!online || save.isPending}
-          onChange={(e) => save.mutate({ enabled: setting.enabled, hour, skip_if_logged: e.target.checked })}
-        />
-        <span>
-          Skip the reminder if I already logged something today
-          <span className="block text-xs text-muted-foreground">Uncheck to get it every day regardless.</span>
-        </span>
-      </label>
-      {setting.enabled && subscribed === false && (
+
+      <div className="grid gap-1.5">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={setting.enabled}
+            disabled={busy}
+            onChange={(e) => change({ enabled: e.target.checked })}
+          />
+          Evening reminder
+        </label>
+        <p className="text-xs text-muted-foreground">A nudge to log your day and pick a mood.</p>
+        {setting.enabled && (
+          <>
+            <label htmlFor="reminder-hour" className="text-sm">Send at</label>
+            {hourSelect('reminder-hour', setting.hour, (h) => change({ hour: h }))}
+            <label className="mt-1 flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={setting.skip_if_logged}
+                disabled={busy}
+                onChange={(e) => change({ skip_if_logged: e.target.checked })}
+              />
+              <span>
+                Skip it if I already logged something today
+                <span className="block text-xs text-muted-foreground">Uncheck to get it every day regardless.</span>
+              </span>
+            </label>
+          </>
+        )}
+      </div>
+
+      <p className="text-xs text-muted-foreground">Your local time ({timeZone}). Reminders go out on the hour.</p>
+      {anyOn && subscribed === false && (
         <p className="text-xs text-muted-foreground">Reminders are on for your account but not on this device.</p>
       )}
-      <Button
-        variant={on ? 'outline' : 'default'}
-        disabled={!online || save.isPending || subscribed === null}
-        onClick={() => save.mutate({ enabled: !on, hour, skip_if_logged: skip })}
-      >
-        {save.isPending ? 'Saving...' : on ? 'Turn off on this device' : 'Turn on reminders'}
-      </Button>
+      {anyOn && (
+        <Button variant="outline" disabled={busy} onClick={() => change({ enabled: false, morning_enabled: false })}>
+          {save.isPending ? 'Saving...' : 'Turn off all reminders'}
+        </Button>
+      )}
       {!online && <p className="text-xs text-muted-foreground">You need to be online.</p>}
     </div>
   )
 }
-

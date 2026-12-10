@@ -188,6 +188,12 @@ create policy own_rows on public.push_subscription for all to authenticated
 -- (Added after the table above. For an existing database, this statement is enough.)
 alter table public.reminder add column if not exists skip_if_logged boolean not null default true;
 
+-- Morning "have a good day" message. For an existing database, these statements are enough.
+alter table public.reminder add column if not exists morning_enabled boolean not null default false;
+alter table public.reminder add column if not exists morning_hour smallint not null default 8
+  check (morning_hour between 0 and 23);
+alter table public.reminder add column if not exists morning_last_sent_on date;
+
 -- ---------------------------------------------------------------------------
 -- Daily mood. One row per person per local day: 1 (rough) to 5 (great).
 -- (Added later; running this block is enough for an existing database.)
