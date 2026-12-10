@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Logo } from '@/components/Logo'
 import { ShimmerGrid } from '@/components/ShimmerGrid'
-import { sessionApi, useRecovering, useUser } from '@/lib/session'
+import { EmailNotConfirmedError, sessionApi, useRecovering, useUser } from '@/lib/session'
 
 const MIN_PASSWORD = 8
 
@@ -71,6 +71,21 @@ function Login() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState(false)
+
+  async function resend() {
+    setError(null)
+    setBusy(true)
+    try {
+      await sessionApi.resendConfirmation(email.trim())
+      setNotice('We sent a new confirmation email. It can take a minute, and may land in spam.')
+      setUnconfirmed(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   function switchTo(next: Mode) {
     setMode(next)
@@ -78,12 +93,14 @@ function Login() {
     setShowPassword(false)
     setError(null)
     setNotice(null)
+    setUnconfirmed(false)
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
     setNotice(null)
+    setUnconfirmed(false)
     setBusy(true)
     try {
       if (mode === 'sign-in') {
@@ -104,6 +121,7 @@ function Login() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
+      setUnconfirmed(err instanceof EmailNotConfirmedError)
     } finally {
       setBusy(false)
     }
@@ -159,6 +177,11 @@ function Login() {
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
+        )}
+        {unconfirmed && (
+          <Button type="button" variant="outline" disabled={busy} onClick={resend}>
+            Resend confirmation email
+          </Button>
         )}
         <Button type="submit" disabled={busy || !email || (mode !== 'forgot' && !password) || (mode === 'sign-up' && !confirm)}>
           {busy ? busyLabel : button}

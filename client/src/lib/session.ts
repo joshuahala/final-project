@@ -76,6 +76,13 @@ export function tokenFrom(result: { data: { session: Session | null }; error: Au
   return null
 }
 
+/** Signing in failed because the link in the confirmation email hasn't been clicked yet. */
+export class EmailNotConfirmedError extends Error {
+  constructor() {
+    super("Your email isn't confirmed yet. Open the confirmation link we emailed you (check spam too), then sign in.")
+  }
+}
+
 export const sessionApi = {
   /** The access token to send with requests, renewed first if it has expired. Null if signed out. */
   async getToken(): Promise<string | null> {
@@ -83,6 +90,7 @@ export const sessionApi = {
   },
   async signIn(email: string, password: string) {
     const { error } = await supabase().auth.signInWithPassword({ email, password })
+    if (error?.code === 'email_not_confirmed') throw new EmailNotConfirmedError()
     if (error) throw new Error(error.message)
   },
   /** Creates an account. Resolves to 'confirm-email' if they must click a link before signing in. */
@@ -90,6 +98,11 @@ export const sessionApi = {
     const { data, error } = await supabase().auth.signUp({ email, password })
     if (error) throw new Error(error.message)
     return data.session ? 'signed-in' : 'confirm-email'
+  },
+  /** Sends the confirmation email again. */
+  async resendConfirmation(email: string) {
+    const { error } = await supabase().auth.resend({ type: 'signup', email })
+    if (error) throw new Error(error.message)
   },
   /** Emails a link that lets the person choose a new password. */
   async sendPasswordReset(email: string) {
