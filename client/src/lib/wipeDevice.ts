@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { releaseDevice } from '@/lib/deviceOwner'
+import { forgetOnboardingOnDevice } from '@/lib/onboarding'
 import { outbox } from '@/lib/outbox'
 import { persister } from '@/lib/persist'
 import { unsubscribeThisDevice } from '@/lib/push'
@@ -10,6 +11,7 @@ export async function wipeDevice(queryClient: QueryClient) {
   await outbox.clear()
   queryClient.removeQueries()
   await persister.removeClient()
+  forgetOnboardingOnDevice()
 }
 
 /** Ends the login on this device and leaves nothing of this person's behind. */

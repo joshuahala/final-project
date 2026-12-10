@@ -44,7 +44,9 @@ export default function EventNames() {
       {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {error && <p className="text-sm text-destructive">{error.message}</p>}
       {unavailableOffline && <OfflineNotice />}
-      {data && data.length === 0 && <p className="text-sm text-muted-foreground">No events yet.</p>}
+      {data && data.length === 0 && <p className="text-sm text-muted-foreground">
+          No events yet. Log your first one on the <Link to="/" className="underline underline-offset-2">Today tab</Link>, and every activity will get its own page here with streaks and a heatmap.
+        </p>}
 
       {data && data.length > 0 && (
         <div className="flex items-center gap-2 text-sm">

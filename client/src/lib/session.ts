@@ -102,6 +102,16 @@ export const sessionApi = {
     if (error) throw new Error(error.message)
     setRecovering(false)
   },
+  /** When the account was created and what onboarding progress is saved on it. Read from the saved login, no network. */
+  async getOnboarding(): Promise<{ createdAt: string | undefined; meta: unknown }> {
+    const { session } = (await supabase().auth.getSession()).data
+    return { createdAt: session?.user.created_at, meta: session?.user.user_metadata?.onboarding }
+  },
+  /** Saves onboarding progress on the account, so it follows the person to other devices. */
+  async saveOnboarding(meta: { tourSeen: boolean; checklistDismissed: boolean }) {
+    const { error } = await supabase().auth.updateUser({ data: { onboarding: meta } })
+    if (error) throw new Error(error.message)
+  },
   /** Ends the login on this device. Needs no network. */
   async signOut() {
     await supabase().auth.signOut({ scope: 'local' }).catch(() => {})

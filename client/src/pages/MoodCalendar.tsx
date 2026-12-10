@@ -88,7 +88,9 @@ export default function MoodCalendar() {
 
           <div className="space-y-2 rounded-lg border p-4">
             {rated === 0 ? (
-              <p className="text-sm text-muted-foreground">No moods set this month yet.</p>
+              <p className="text-sm text-muted-foreground">
+                No moods set this month yet. Rate your day on the <Link to="/" className="underline underline-offset-2">Today tab</Link> and the calendar will fill in.
+              </p>
             ) : (
               <>
                 <p className="text-sm">

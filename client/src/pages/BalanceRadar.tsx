@@ -94,7 +94,9 @@ export default function BalanceRadar() {
         <p className="text-sm text-muted-foreground">Add at least 3 categories to see a radar chart.</p>
       )}
       {events && n >= 3 && total === 0 && (
-        <p className="text-sm text-muted-foreground">No events in this time range.</p>
+        <p className="text-sm text-muted-foreground">
+          No events in this time range. Log some on the <Link to="/" className="underline underline-offset-2">Today tab</Link> and your balance across categories will show up here.
+        </p>
       )}
 
       {events && n >= 3 && total > 0 && (

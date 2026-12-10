@@ -6,6 +6,7 @@ import { AiLogDialog } from '@/components/AiLogDialog'
 import { useDayData } from '@/lib/useDayData'
 import { useOnline } from '@/lib/useOnline'
 import { DayView } from '@/components/DayView'
+import { GettingStarted } from '@/components/GettingStarted'
 import { TodayGoals } from '@/components/TodayGoals'
 
 export default function Today() {
@@ -34,6 +35,9 @@ export default function Today() {
         </div>
       </div>
 
+      {isToday(day) && (
+        <GettingStarted onLogWithAi={() => setAiOpen(true)} canUseAi={categories.length > 0 && online} />
+      )}
       {isToday(day) && <TodayGoals />}
 
       <DayView

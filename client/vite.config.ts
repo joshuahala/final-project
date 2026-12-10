@@ -21,6 +21,8 @@ export default defineConfig({
       injectManifest: {
         // /api is deliberately not cached. The query cache and the outbox own the data.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // The welcome tour screenshots are large and only seen once; load them when needed.
+        globIgnores: ['onboarding/**'],
       },
       manifest: {
         name: 'Timefulness',
