@@ -106,7 +106,7 @@ Static serving: `index.html`, `sw.js`, the manifest and icons are sent with `no-
 
 ### PWA shell
 
-`vite-plugin-pwa` generates the manifest and a service worker that precaches the built files and serves `index.html` for page navigations, except `/api`. API responses are never cached by the service worker (the query cache and outbox own the data). When a new version has downloaded, a toast offers "Reload"; nothing reloads by itself. Icons are generated placeholders (`client/scripts/make-icons.mjs`).
+`vite-plugin-pwa` generates the manifest and a service worker that precaches the built files and serves `index.html` for page navigations, except `/api`. API responses are never cached by the service worker (the query cache and outbox own the data). When a new version has downloaded, a toast offers "Reload"; nothing reloads by itself. Icons are generated from the logo (`client/scripts/make-icons.py`).
 
 ## AI features
 
