@@ -54,7 +54,8 @@ export function MoodButton({ day, openFromLink = false }: { day: Date; openFromL
       queryClient.setQueryData(['mood', key], context?.before ?? null)
       toast.error(`Couldn't save your mood. ${e.message}`)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['mood', key] }),
+    // Refreshes this day and any month view of the Mood Calendar.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['mood'] }),
   })
 
   return (

@@ -124,6 +124,7 @@ Static serving: `index.html`, `sw.js`, the manifest and icons are sent with `no-
 ## Daily mood
 
 - One `day_mood` row per person per local day (`mood` 1-5, row level security). The server exposes `GET /api/moods?from&to`, `PUT /api/moods/:day` and `DELETE /api/moods/:day`; the data export includes it. The mood button next to "Add event" (`MoodButton.tsx`) shows the day's emoji and opens a five-face picker. Saves are optimistic but need a connection (no outbox); the day's mood is cached for offline reading.
+- Reports > Mood Calendar (`MoodCalendar.tsx`) shows a month grid with each day's emoji (tap a day to open it in History), the month's average, and a count per mood. Moods are deliberately not shown on the History calendar.
 - The evening reminder links to `/?mood=1`, which opens the picker on Today.
 
 ## Environments and configuration

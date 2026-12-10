@@ -18,6 +18,7 @@ import HistoryPage from '@/pages/History'
 import Reports from '@/pages/Reports'
 import BalanceRadar from '@/pages/BalanceRadar'
 import AskAI from '@/pages/AskAI'
+import MoodCalendar from '@/pages/MoodCalendar'
 import EventNames from '@/pages/EventNames'
 import EventSummary from '@/pages/EventSummary'
 
@@ -93,6 +94,7 @@ export default function App() {
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/reports/balance" element={<BalanceRadar />} />
+              <Route path="/reports/mood" element={<MoodCalendar />} />
               <Route path="/reports/ask" element={<AskAI />} />
               <Route path="/reports/events" element={<EventNames />} />
               <Route path="/reports/events/:name" element={<EventSummary />} />
