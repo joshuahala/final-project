@@ -21,6 +21,8 @@ import AskAI from '@/pages/AskAI'
 import MoodCalendar from '@/pages/MoodCalendar'
 import EventNames from '@/pages/EventNames'
 import EventSummary from '@/pages/EventSummary'
+import Goals from '@/pages/Goals'
+import GoalDetail from '@/pages/GoalDetail'
 
 const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
@@ -94,6 +96,8 @@ export default function App() {
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/reports/balance" element={<BalanceRadar />} />
+              <Route path="/reports/goals" element={<Goals />} />
+              <Route path="/reports/goals/:id" element={<GoalDetail />} />
               <Route path="/reports/mood" element={<MoodCalendar />} />
               <Route path="/reports/ask" element={<AskAI />} />
               <Route path="/reports/events" element={<EventNames />} />

@@ -1,7 +1,13 @@
 import { Link } from 'react-router-dom'
-import { ListChecks, Radar, Smile, Sparkles } from 'lucide-react'
+import { ListChecks, Radar, Smile, Sparkles, Target } from 'lucide-react'
 
 const reports = [
+  {
+    to: '/reports/goals',
+    title: 'Goals',
+    description: 'Set "at least" or "no more than" targets for a category, and see how you are tracking against them.',
+    icon: Target,
+  },
   {
     to: '/reports/events',
     title: 'Event Summary',

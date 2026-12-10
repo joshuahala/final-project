@@ -6,6 +6,7 @@ import { AiLogDialog } from '@/components/AiLogDialog'
 import { useDayData } from '@/lib/useDayData'
 import { useOnline } from '@/lib/useOnline'
 import { DayView } from '@/components/DayView'
+import { TodayGoals } from '@/components/TodayGoals'
 
 export default function Today() {
   const [day, setDay] = useState(() => startOfDay(new Date()))
@@ -33,17 +34,23 @@ export default function Today() {
         </div>
       </div>
 
-      <Button
-        variant="outline"
-        onClick={() => setAiOpen(true)}
-        disabled={categories.length === 0 || !online}
-        title={online ? undefined : 'AI logging needs an internet connection'}
-        className="w-full sm:w-auto"
-      >
-        <Sparkles /> Log with AI
-      </Button>
+      {isToday(day) && <TodayGoals />}
 
-      <DayView day={day} moodFromLink />
+      <DayView
+        day={day}
+        moodFromLink
+        actions={
+          <Button
+            variant="outline"
+            onClick={() => setAiOpen(true)}
+            disabled={categories.length === 0 || !online}
+            title={online ? undefined : 'AI logging needs an internet connection'}
+            className="shrink-0"
+          >
+            <Sparkles /> Log with AI
+          </Button>
+        }
+      />
       <AiLogDialog open={aiOpen} onOpenChange={setAiOpen} categories={categories} />
     </div>
   )

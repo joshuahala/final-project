@@ -161,13 +161,15 @@ api.get("/events", async (req, res) => {
 
 // Everything the person has stored, as a file they can keep.
 api.get("/account/export", async (req, res) => {
-  const [categories, events, moods] = await Promise.all([
+  const [categories, events, moods, goals] = await Promise.all([
     req.db.from("category").select("id, description, color").order("id"),
     readEvents(req.db),
     req.db.from("day_mood").select("day, mood").order("day"),
+    req.db.from("goal").select(GOAL_COLUMNS).order("id"),
   ]);
   if (categories.error) return res.status(500).json({ error: categories.error.message });
   if (moods.error) return res.status(500).json({ error: moods.error.message });
+  if (goals.error) return res.status(500).json({ error: goals.error.message });
   if (events.error) return res.status(500).json({ error: events.error.message });
   const names = new Map(categories.data.map((c) => [c.id, c.description]));
   res.json({
@@ -182,6 +184,14 @@ api.get("/account/export", async (req, res) => {
       source: e.source,
     })),
     moods: moods.data,
+    goals: goals.data.map(({ category_id, kind, period, minutes, days, start_date }) => ({
+      category: names.get(category_id) ?? null,
+      kind,
+      period,
+      minutes,
+      weekdays: days,
+      start_date,
+    })),
   });
 });
 
@@ -340,6 +350,65 @@ api.delete("/moods/:day", async (req, res) => {
   const day = daySchema.safeParse(req.params.day);
   if (!day.success) return res.status(400).json({ error: validationMessage(day.error) });
   const { error } = await req.db.from("day_mood").delete().eq("day", day.data);
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(204).end();
+});
+
+// Goals: at most one per category. "at least" or "at most" an amount of time per day or week,
+// on chosen weekdays (0 = Sunday ... 6 = Saturday).
+const GOAL_COLUMNS = "id, category_id, kind, period, minutes, days, start_date";
+
+const goalFields = z.object({
+  kind: z.enum(["at_least", "at_most"]),
+  period: z.enum(["day", "week"]),
+  minutes: z.number().int().min(1).max(10080),
+  days: z
+    .array(z.number().int().min(0).max(6))
+    .min(1, "Pick at least one day")
+    .transform((d) => [...new Set(d)].sort((a, b) => a - b)),
+});
+const fitsPeriod = (g: { period: string; minutes: number }) => g.period !== "day" || g.minutes <= 1440;
+const periodMessage = { message: "A daily goal can't be more than 24 hours", path: ["minutes"] };
+
+const newGoalSchema = goalFields
+  .extend({ category_id: z.number().int().positive(), start_date: daySchema.optional() })
+  .refine(fitsPeriod, periodMessage);
+const goalUpdateSchema = goalFields.refine(fitsPeriod, periodMessage);
+
+api.get("/goals", async (req, res) => {
+  const { data, error } = await req.db.from("goal").select(GOAL_COLUMNS).order("id");
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
+
+api.post("/goals", async (req, res) => {
+  const parsed = newGoalSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+  const { data, error } = await req.db.from("goal").insert(parsed.data).select(GOAL_COLUMNS).single();
+  if (error) {
+    if (isPgError(error, "23505")) return res.status(409).json({ error: "That category already has a goal" });
+    if (isPgError(error, "23503")) return res.status(400).json({ error: "That category no longer exists" });
+    return res.status(500).json({ error: error.message });
+  }
+  res.status(201).json(data);
+});
+
+// The category and start date are fixed when the goal is created.
+api.put("/goals/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+  const parsed = goalUpdateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: validationMessage(parsed.error) });
+  const { data, error } = await req.db.from("goal").update(parsed.data).eq("id", id).select(GOAL_COLUMNS).maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: "Goal not found" });
+  res.json(data);
+});
+
+api.delete("/goals/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid id" });
+  const { error } = await req.db.from("goal").delete().eq("id", id);
   if (error) return res.status(500).json({ error: error.message });
   res.status(204).end();
 });

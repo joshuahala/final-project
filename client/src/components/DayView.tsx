@@ -22,6 +22,7 @@ export function DayView({
   showSummary = true,
   heading,
   moodFromLink = false,
+  actions,
 }: {
   day: Date
   showSummary?: boolean
@@ -29,6 +30,8 @@ export function DayView({
   heading?: ReactNode
   /** Open the mood picker when the page was opened from the evening reminder (?mood=1). */
   moodFromLink?: boolean
+  /** Extra buttons shown in the same row as Add event and Mood (e.g. "Log with AI"). */
+  actions?: ReactNode
 }) {
   const [formOpen, setFormOpen] = useState(false)
   // The event being edited as it was when the form opened. The form itself gets the live version
@@ -70,6 +73,7 @@ export function DayView({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">{heading}</div>
           <div className="flex shrink-0 items-center gap-2">
+            {actions}
             <MoodButton day={day} openFromLink={moodFromLink} />
             <Button onClick={openNew} disabled={categories.length === 0}>
               <Plus /> Add event
@@ -81,6 +85,7 @@ export function DayView({
           <Button onClick={openNew} disabled={categories.length === 0} className="flex-1 sm:flex-none">
             <Plus /> Add event
           </Button>
+          {actions}
           <MoodButton day={day} openFromLink={moodFromLink} />
         </div>
       )}

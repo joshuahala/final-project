@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { api, type Category } from '@/lib/api'
 import { categoryStyle, PALETTE_NAMES } from '@/lib/categories'
+import { useGoals } from '@/lib/useGoals'
 import { useOnline } from '@/lib/useOnline'
 import { cn } from '@/lib/utils'
 
@@ -45,12 +46,14 @@ function CategoryList() {
   })
   const queryClient = useQueryClient()
   const online = useOnline()
+  const { data: goals = [] } = useGoals()
   const [editing, setEditing] = useState<Editing>(null)
 
   const remove = useMutation({
     mutationFn: (id: number) => api.deleteCategory(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] })
+      queryClient.invalidateQueries({ queryKey: ['goals'] }) // a category's goal goes with it
       toast.success('Category deleted')
     },
     onError: (e: Error) => toast.error(e.message),
@@ -80,7 +83,11 @@ function CategoryList() {
                 aria-label={`Delete ${c.description}`}
                 disabled={remove.isPending || !online}
                 onClick={() => {
-                  if (window.confirm(`Delete "${c.description}"?`)) remove.mutate(c.id)
+                  const hasGoal = goals.some((g) => g.category_id === c.id)
+                  const message = hasGoal
+                    ? `Delete "${c.description}"? Its goal will be deleted too.`
+                    : `Delete "${c.description}"?`
+                  if (window.confirm(message)) remove.mutate(c.id)
                 }}
               >
                 <Trash2 />
