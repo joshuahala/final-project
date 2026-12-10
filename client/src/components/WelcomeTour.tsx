@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTheme } from 'next-themes'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { INSTALL_TEXT, INSTALL_TITLE, InstallSteps } from '@/components/InstallSteps'
+import { useInstall } from '@/lib/install'
 import { useOnboarding, useReplayCount } from '@/lib/onboarding'
 import { cn } from '@/lib/utils'
 
@@ -36,6 +38,8 @@ const SLIDES: Slide[] = [
   },
 ]
 
+const INSTALL_SLIDE: Slide = { id: 'install', title: INSTALL_TITLE, text: INSTALL_TEXT }
+
 /** The picture for a slide. Hidden if it isn't there (offline, or not added yet). */
 function SlideImage({ id }: { id: string }) {
   const { resolvedTheme } = useTheme()
@@ -62,6 +66,10 @@ export function WelcomeTour() {
   const replaysAtStart = useRef(replayCount) // a replay requested before this mounted is old news
   const [open, setOpen] = useState(false)
   const [index, setIndex] = useState(0)
+  const { available: canInstall, installedThisSession } = useInstall()
+  // The last step is only there when this device can add the app to its home screen and hasn't yet.
+  // Stays after installing, so the step shows its "installed" message instead of vanishing.
+  const slides = canInstall || installedThisSession ? [...SLIDES, INSTALL_SLIDE] : SLIDES
 
   // First sign-in of a new account.
   const showFirstTime = ready && isNew && !state.tourSeen
@@ -85,26 +93,27 @@ export function WelcomeTour() {
     markTourSeen()
   }
 
-  const slide = SLIDES[index]
-  const last = index === SLIDES.length - 1
+  const current = Math.min(index, slides.length - 1) // the install step can disappear mid-tour
+  const slide = slides[current]
+  const last = current === slides.length - 1
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
       {/* Scrolls on short screens, so the picture can use the full width and stay readable. */}
       <DialogContent className="max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{index === 0 ? `Welcome to Timefulness. ${slide.title}` : slide.title}</DialogTitle>
+          <DialogTitle>{current === 0 ? `Welcome to Timefulness. ${slide.title}` : slide.title}</DialogTitle>
           <DialogDescription className="text-base">{slide.text}</DialogDescription>
         </DialogHeader>
-        <SlideImage key={slide.id} id={slide.id} />
+        {slide.id === 'install' ? <InstallSteps /> : <SlideImage key={slide.id} id={slide.id} />}
         <div className="flex justify-center gap-1.5" aria-hidden>
-          {SLIDES.map((s, i) => (
-            <span key={s.id} className={cn('size-1.5 rounded-full bg-muted-foreground/30', i === index && 'bg-foreground')} />
+          {slides.map((s, i) => (
+            <span key={s.id} className={cn('size-1.5 rounded-full bg-muted-foreground/30', i === current && 'bg-foreground')} />
           ))}
         </div>
         <div className="flex items-center gap-2">
-          {index > 0 ? (
-            <Button variant="outline" onClick={() => setIndex(index - 1)}>
+          {current > 0 ? (
+            <Button variant="outline" onClick={() => setIndex(current - 1)}>
               Back
             </Button>
           ) : (
@@ -112,7 +121,7 @@ export function WelcomeTour() {
               Skip
             </Button>
           )}
-          <Button className="flex-1" onClick={() => (last ? close() : setIndex(index + 1))}>
+          <Button className="flex-1" onClick={() => (last ? close() : setIndex(current + 1))}>
             {last ? 'Get started' : 'Next'}
           </Button>
         </div>

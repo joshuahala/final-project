@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CircleHelp, LogOut, Monitor, Moon, Settings, Sun, Tags, UserRound } from 'lucide-react'
+import { Bell, CircleHelp, Download, LogOut, Monitor, Moon, Settings, Sun, Tags, UserRound } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,6 +15,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { AccountDialog } from '@/components/AccountDialog'
+import { InstallDialog } from '@/components/InstallSteps'
+import { useInstall } from '@/lib/install'
 import { CategoriesDialog } from '@/components/CategoriesDialog'
 import { RemindersDialog } from '@/components/RemindersDialog'
 import { outbox } from '@/lib/outbox'
@@ -49,6 +51,8 @@ export function SettingsMenu() {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [remindersOpen, setRemindersOpen] = useState(false)
+  const [installOpen, setInstallOpen] = useState(false)
+  const { available: canInstall } = useInstall()
   const queryClient = useQueryClient()
   const user = useUser()
 
@@ -81,6 +85,11 @@ export function SettingsMenu() {
           <DropdownMenuItem onClick={replayTour}>
             <CircleHelp /> Take the tour
           </DropdownMenuItem>
+          {canInstall && (
+            <DropdownMenuItem onClick={() => setInstallOpen(true)}>
+              <Download /> Add to home screen
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <ThemePicker />
           <DropdownMenuSeparator />
@@ -95,6 +104,7 @@ export function SettingsMenu() {
       </DropdownMenu>
       <CategoriesDialog open={categoriesOpen} onOpenChange={setCategoriesOpen} />
       <RemindersDialog open={remindersOpen} onOpenChange={setRemindersOpen} />
+      <InstallDialog open={installOpen} onOpenChange={setInstallOpen} />
       <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} />
     </>
   )
