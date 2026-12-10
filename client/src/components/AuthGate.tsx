@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Logo } from '@/components/Logo'
+import { ShimmerGrid } from '@/components/ShimmerGrid'
 import { sessionApi, useRecovering, useUser } from '@/lib/session'
 
 const MIN_PASSWORD = 8
@@ -47,8 +48,9 @@ const copy: Record<Mode, { title: string; button: string; busy: string }> = {
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="grid w-full max-w-sm gap-4 rounded-xl border p-6">
+    <div className="relative isolate flex min-h-screen items-center justify-center p-4">
+      <ShimmerGrid />
+      <div className="grid w-full max-w-sm gap-4 rounded-xl border bg-card/90 p-6 shadow-lg backdrop-blur">
         <h1 className="flex items-center gap-2 text-lg font-semibold">
           <Logo className="size-8" />
           Timefulness
