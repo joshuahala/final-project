@@ -47,7 +47,7 @@ function SlideImage({ id }: { id: string }) {
       src={src}
       alt=""
       onError={() => setFailed(src)}
-      className="mx-auto max-h-[45vh] rounded-lg border object-contain object-top shadow-sm"
+      className="w-full rounded-lg border shadow-sm"
     />
   )
 }
@@ -90,10 +90,11 @@ export function WelcomeTour() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-      <DialogContent>
+      {/* Scrolls on short screens, so the picture can use the full width and stay readable. */}
+      <DialogContent className="max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{index === 0 ? `Welcome to Timefulness. ${slide.title}` : slide.title}</DialogTitle>
-          <DialogDescription>{slide.text}</DialogDescription>
+          <DialogDescription className="text-base">{slide.text}</DialogDescription>
         </DialogHeader>
         <SlideImage key={slide.id} id={slide.id} />
         <div className="flex justify-center gap-1.5" aria-hidden>
