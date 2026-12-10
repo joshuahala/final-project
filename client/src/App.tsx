@@ -10,6 +10,7 @@ import { CACHE_MAX_AGE, persistOptions } from '@/lib/persist'
 import { BarChart3, CalendarDays, History } from 'lucide-react'
 import { SettingsMenu } from '@/components/SettingsMenu'
 import { Toaster } from '@/components/ui/sonner'
+import { InstallBanner } from '@/components/InstallBanner'
 import { WelcomeTour } from '@/components/WelcomeTour'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { cn } from '@/lib/utils'
@@ -92,6 +93,7 @@ export default function App() {
               </div>
             </div>
           </header>
+          <InstallBanner />
 
           <main className="mx-auto max-w-3xl px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-6">
             <Routes>
