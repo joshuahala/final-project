@@ -45,6 +45,9 @@ export type ReminderSetting = {
   skip_if_logged: boolean // true: no reminder if they already logged an event today
 }
 
+/** How the day felt, 1 (rough) to 5 (great). `day` is the person's local date, yyyy-MM-dd. */
+export type DayMood = { day: string; mood: number }
+
 export type EventInput = {
   description: string
   start_time: string // ISO string with offset (toISOString() is fine)
@@ -132,6 +135,11 @@ export const api = {
     request<void>('/push/subscription', { method: 'POST', body: JSON.stringify(subscription) }),
   deletePushSubscription: (endpoint: string) =>
     request<void>('/push/subscription', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
+  getMoods: (from: string, to: string) =>
+    request<DayMood[]>(`/moods?from=${from}&to=${to}`),
+  setMood: (day: string, mood: number) =>
+    request<DayMood>(`/moods/${day}`, { method: 'PUT', body: JSON.stringify({ mood }) }),
+  clearMood: (day: string) => request<void>(`/moods/${day}`, { method: 'DELETE' }),
   deleteEvent: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
   /** Removes the event created with this client_id, if there is one. Succeeds either way. */
   deleteEventByClientId: (clientId: string) =>

@@ -43,7 +43,7 @@ export default function Today() {
         <Sparkles /> Log with AI
       </Button>
 
-      <DayView day={day} />
+      <DayView day={day} moodFromLink />
       <AiLogDialog open={aiOpen} onOpenChange={setAiOpen} categories={categories} />
     </div>
   )

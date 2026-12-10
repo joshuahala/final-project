@@ -93,8 +93,8 @@ export type ReminderDeps = {
 
 export const REMINDER_PAYLOAD = JSON.stringify({
   title: "Timefulness",
-  body: "How did your day go? Take a minute to log it.",
-  url: "/",
+  body: "How was your day? Log it and pick a mood.",
+  url: "/?mood=1",
 });
 
 export async function runReminders(deps: ReminderDeps): Promise<{ checked: number; sent: number; skipped: number }> {

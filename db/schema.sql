@@ -187,3 +187,19 @@ create policy own_rows on public.push_subscription for all to authenticated
 
 -- (Added after the table above. For an existing database, this statement is enough.)
 alter table public.reminder add column if not exists skip_if_logged boolean not null default true;
+
+-- ---------------------------------------------------------------------------
+-- Daily mood. One row per person per local day: 1 (rough) to 5 (great).
+-- (Added later; running this block is enough for an existing database.)
+-- ---------------------------------------------------------------------------
+create table if not exists public.day_mood (
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  day     date not null,  -- the person's local date
+  mood    smallint not null check (mood between 1 and 5),
+  primary key (user_id, day)
+);
+alter table public.day_mood enable row level security;
+grant select, insert, update, delete on public.day_mood to authenticated;
+drop policy if exists own_rows on public.day_mood;
+create policy own_rows on public.day_mood for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
