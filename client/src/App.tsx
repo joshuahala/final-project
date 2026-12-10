@@ -23,6 +23,7 @@ import EventNames from '@/pages/EventNames'
 import EventSummary from '@/pages/EventSummary'
 import Goals from '@/pages/Goals'
 import GoalDetail from '@/pages/GoalDetail'
+import WeeklyReport from '@/pages/WeeklyReport'
 
 const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
@@ -95,6 +96,7 @@ export default function App() {
               <Route path="/" element={<Today />} />
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/reports" element={<Reports />} />
+              <Route path="/reports/weekly" element={<WeeklyReport />} />
               <Route path="/reports/balance" element={<BalanceRadar />} />
               <Route path="/reports/goals" element={<Goals />} />
               <Route path="/reports/goals/:id" element={<GoalDetail />} />

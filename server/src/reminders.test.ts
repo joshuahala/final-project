@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   isDue,
+  isWeeklyDue,
   localDate,
   localDayStart,
   localHour,
+  localWeekday,
   runReminders,
   type PushSub,
   type ReminderDeps,
@@ -41,6 +43,9 @@ const setting = (over: Partial<ReminderSetting> = {}): ReminderSetting => ({
   morning_enabled: false,
   morning_hour: 8,
   morning_last_sent_on: null,
+  weekly_enabled: false,
+  weekly_hour: 18,
+  weekly_last_sent_on: null,
   ...over,
 });
 
@@ -153,5 +158,48 @@ describe("runReminders", () => {
     const r = await runReminders(deps);
     assert.equal(r.sent, 1);
     assert.equal(calls.sent.length, 1);
+  });
+});
+
+describe("weekly report notification", () => {
+  const sundayEvening = new Date("2026-12-14T01:00:00Z"); // 6 pm Sunday Dec 13 in Denver
+  const weekly = (over: Partial<ReminderSetting> = {}) => setting({ enabled: false, weekly_enabled: true, ...over });
+
+  it("reads the weekday in the person's zone", () => {
+    assert.equal(localWeekday(sundayEvening, DENVER), 0);
+    assert.equal(localWeekday(sundayEvening, "UTC"), 1); // already Monday in UTC
+  });
+
+  it("is due on Sunday in the chosen hour, once", () => {
+    assert.equal(isWeeklyDue(weekly(), sundayEvening), true);
+    assert.equal(isWeeklyDue(weekly({ weekly_hour: 9 }), sundayEvening), false);
+    assert.equal(isWeeklyDue(weekly({ weekly_last_sent_on: "2026-12-13" }), sundayEvening), false);
+    assert.equal(isWeeklyDue(weekly({ time_zone: "Not/AZone" }), sundayEvening), false);
+  });
+
+  it("is not due on other days", () => {
+    const saturdayEvening = new Date("2026-12-13T01:00:00Z"); // 6 pm Saturday in Denver
+    assert.equal(isWeeklyDue(weekly(), saturdayEvening), false);
+  });
+
+  it("sends a link to the report and records it", async () => {
+    const payloads: string[] = [];
+    const marked: string[] = [];
+    const { deps } = fakeDeps({
+      now: () => sundayEvening,
+      listEnabled: async () => [weekly()],
+      send: async (_s, payload) => void payloads.push(payload),
+      markSent: async (_u, d, kind) => void marked.push(`${kind}:${d}`),
+    });
+    const r = await runReminders(deps);
+    assert.equal(r.sent, 1);
+    assert.equal(JSON.parse(payloads[0]).url, "/reports/weekly");
+    assert.deepEqual(marked, ["weekly:2026-12-13"]);
+  });
+
+  it("doesn't send when it's turned off", async () => {
+    const { deps, calls } = fakeDeps({ now: () => sundayEvening, listEnabled: async () => [weekly({ weekly_enabled: false })] });
+    await runReminders(deps);
+    assert.deepEqual(calls.sent, []);
   });
 });

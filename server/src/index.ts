@@ -8,6 +8,7 @@ import { createAiQuota, DEFAULT_DAILY_LIMIT } from "./aiQuota.js";
 import { createUserClient, supabase, verifyToken } from "./supabase.js";
 import { parseDayText } from "./ai.js";
 import { askQuestion } from "./ask.js";
+import { weeklySummary } from "./weeklySummary.js";
 import { createRequireUser } from "./auth.js";
 import {
   deleteSubscription,
@@ -260,6 +261,8 @@ const aiQuota = createAiQuota(
 api.post("/ai/parse", aiQuota, parseDayText);
 // AI querying: the model writes read-only SQL to answer a question about the data.
 api.post("/ai/ask", aiQuota, askQuestion);
+// A short written summary of one week's numbers for the weekly report.
+api.post("/ai/weekly-summary", aiQuota, weeklySummary);
 
 api.post("/ai/events", async (req, res) => {
   const parsed = z.object({ events: z.array(newEventSchema).min(1).max(50) }).safeParse(req.body);

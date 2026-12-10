@@ -16,7 +16,7 @@ export function RemindersDialog({ open, onOpenChange }: Props) {
         <DialogHeader>
           <DialogTitle>Reminders</DialogTitle>
           <DialogDescription>
-            Get a morning boost and an evening nudge to log your day, on this device.
+            Get a morning boost, an evening nudge to log your day, and a Sunday weekly report, on this device.
           </DialogDescription>
         </DialogHeader>
         {open && <ReminderSettings />}
@@ -44,7 +44,7 @@ function ReminderSettings() {
   const save = useMutation({
     mutationFn: async (next: Omit<ReminderSetting, 'time_zone'>) => {
       const input: ReminderSetting = { ...next, time_zone: timeZone }
-      const anyOn = next.enabled || next.morning_enabled
+      const anyOn = next.enabled || next.morning_enabled || next.weekly_enabled
       if (anyOn) await subscribeThisDevice()
       const saved = await api.saveReminder(input)
       if (!anyOn) await unsubscribeThisDevice()
@@ -76,10 +76,12 @@ function ReminderSettings() {
       skip_if_logged: setting.skip_if_logged,
       morning_enabled: setting.morning_enabled,
       morning_hour: setting.morning_hour,
+      weekly_enabled: setting.weekly_enabled,
+      weekly_hour: setting.weekly_hour,
       ...patch,
     })
   const busy = !online || save.isPending || subscribed === null
-  const anyOn = setting.enabled || setting.morning_enabled
+  const anyOn = setting.enabled || setting.morning_enabled || setting.weekly_enabled
 
   const hourSelect = (id: string, value: number, onPick: (h: number) => void) => (
     <select
@@ -150,12 +152,31 @@ function ReminderSettings() {
         )}
       </div>
 
+      <div className="grid gap-1.5">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={setting.weekly_enabled}
+            disabled={busy}
+            onChange={(e) => change({ weekly_enabled: e.target.checked })}
+          />
+          Weekly report
+        </label>
+        <p className="text-xs text-muted-foreground">On Sundays, your week in review: time, goals, and mood.</p>
+        {setting.weekly_enabled && (
+          <div className="grid gap-1.5">
+            <label htmlFor="weekly-hour" className="text-sm">Send on Sunday at</label>
+            {hourSelect('weekly-hour', setting.weekly_hour, (h) => change({ weekly_hour: h }))}
+          </div>
+        )}
+      </div>
+
       <p className="text-xs text-muted-foreground">Your local time ({timeZone}). Reminders go out on the hour.</p>
       {anyOn && subscribed === false && (
         <p className="text-xs text-muted-foreground">Reminders are on for your account but not on this device.</p>
       )}
       {anyOn && (
-        <Button variant="outline" disabled={busy} onClick={() => change({ enabled: false, morning_enabled: false })}>
+        <Button variant="outline" disabled={busy} onClick={() => change({ enabled: false, morning_enabled: false, weekly_enabled: false })}>
           {save.isPending ? 'Saving...' : 'Turn off all reminders'}
         </Button>
       )}

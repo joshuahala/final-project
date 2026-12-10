@@ -32,9 +32,11 @@ const settingSchema = z.object({
   skip_if_logged: z.boolean(),
   morning_enabled: z.boolean(),
   morning_hour: z.number().int().min(0).max(23),
+  weekly_enabled: z.boolean(),
+  weekly_hour: z.number().int().min(0).max(23),
 });
 
-const SETTING_COLUMNS = "enabled, hour, time_zone, skip_if_logged, morning_enabled, morning_hour";
+const SETTING_COLUMNS = "enabled, hour, time_zone, skip_if_logged, morning_enabled, morning_hour, weekly_enabled, weekly_hour";
 const DEFAULT_SETTING = {
   enabled: false,
   hour: 20,
@@ -42,6 +44,8 @@ const DEFAULT_SETTING = {
   skip_if_logged: true,
   morning_enabled: false,
   morning_hour: 8,
+  weekly_enabled: false,
+  weekly_hour: 18,
 };
 
 export async function getReminder(req: Request, res: Response) {
@@ -94,8 +98,8 @@ const realDeps: ReminderDeps = {
   async listEnabled() {
     const { data, error } = await supabase
       .from("reminder")
-      .select("user_id, enabled, hour, time_zone, skip_if_logged, last_sent_on, morning_enabled, morning_hour, morning_last_sent_on")
-      .or("enabled.eq.true,morning_enabled.eq.true");
+      .select("user_id, enabled, hour, time_zone, skip_if_logged, last_sent_on, morning_enabled, morning_hour, morning_last_sent_on, weekly_enabled, weekly_hour, weekly_last_sent_on")
+      .or("enabled.eq.true,morning_enabled.eq.true,weekly_enabled.eq.true");
     if (error) throw error;
     return data;
   },
@@ -125,7 +129,7 @@ const realDeps: ReminderDeps = {
     await supabase.from("push_subscription").delete().eq("id", id);
   },
   async markSent(userId, localDate, kind) {
-    const column = kind === "morning" ? "morning_last_sent_on" : "last_sent_on";
+    const column = { morning: "morning_last_sent_on", weekly: "weekly_last_sent_on", evening: "last_sent_on" }[kind];
     const { error } = await supabase.from("reminder").update({ [column]: localDate }).eq("user_id", userId);
     if (error) throw error;
   },

@@ -58,6 +58,8 @@ export type ReminderSetting = {
   skip_if_logged: boolean // true: no reminder if they already logged an event today
   morning_enabled: boolean // morning "have a good day" message
   morning_hour: number
+  weekly_enabled: boolean // Sunday "your week in review" notification
+  weekly_hour: number
 }
 
 /** How the day felt, 1 (rough) to 5 (great). `day` is the person's local date, yyyy-MM-dd. */
@@ -138,6 +140,9 @@ export const api = {
     request<TimeEvent[]>('/ai/events', { method: 'POST', body: JSON.stringify({ events }) }),
   askQuestion: (input: { question: string; today: string; timezone: string }) =>
     request<AskResponse>('/ai/ask', { method: 'POST', body: JSON.stringify(input) }),
+  /** A short written summary of a week, from plain facts about it. */
+  weeklySummary: (facts: string[]) =>
+    request<{ summary: string }>('/ai/weekly-summary', { method: 'POST', body: JSON.stringify({ facts }) }),
   /** Everything stored for this person, as a plain object they can save as a file. */
   exportAccount: () => request<unknown>('/account/export'),
   /** Permanently deletes the account and all its data. */
