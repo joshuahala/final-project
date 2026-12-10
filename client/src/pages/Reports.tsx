@@ -1,7 +1,13 @@
 import { Link } from 'react-router-dom'
-import { ListChecks, Radar, Smile, Sparkles, Target } from 'lucide-react'
+import { CalendarRange, ListChecks, Radar, Smile, Sparkles, Target } from 'lucide-react'
 
 const reports = [
+  {
+    to: '/reports/weekly',
+    title: 'Weekly Report',
+    description: 'Your week in review: time by category, top events, goals, and mood, compared with last week.',
+    icon: CalendarRange,
+  },
   {
     to: '/reports/goals',
     title: 'Goals',

@@ -7,7 +7,18 @@ import { formatDuration } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 /** Stacked bar chart of the selected day's week (Monday first): time per category for each day. */
-export function WeekChart({ day, className }: { day: Date; className?: string }) {
+export function WeekChart({
+  day,
+  className,
+  title = 'This week by category',
+  markDay = true,
+}: {
+  day: Date
+  className?: string
+  title?: string
+  /** Bold the weekday label of `day`. */
+  markDay?: boolean
+}) {
   const { data: events, isLoading, unavailableOffline } = useAllEvents()
   const categoriesQuery = useCategories()
   const categories = categoriesQuery.data
@@ -55,7 +66,7 @@ export function WeekChart({ day, className }: { day: Date; className?: string })
     <div className={cn('flex flex-col gap-3', className)}>
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-medium">This week by category</h2>
+          <h2 className="text-sm font-medium">{title}</h2>
           <p className="text-sm text-muted-foreground">{rangeLabel}</p>
         </div>
         <div className="flex gap-1">
@@ -127,7 +138,7 @@ export function WeekChart({ day, className }: { day: Date; className?: string })
                 <span
                   className={cn(
                     'text-xs',
-                    isSameDay(d.date, day) ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                    markDay && isSameDay(d.date, day) ? 'font-semibold text-foreground' : 'text-muted-foreground',
                   )}
                 >
                   {format(d.date, 'EEE')}

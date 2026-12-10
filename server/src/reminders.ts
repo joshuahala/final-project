@@ -12,9 +12,12 @@ export type ReminderSetting = {
   morning_enabled: boolean; // morning pep-talk on
   morning_hour: number;
   morning_last_sent_on: string | null;
+  weekly_enabled: boolean; // Sunday "your week in review" on
+  weekly_hour: number;
+  weekly_last_sent_on: string | null;
 };
 
-export type ReminderKind = "evening" | "morning";
+export type ReminderKind = "evening" | "morning" | "weekly";
 
 export type PushSub = { id: number; endpoint: string; p256dh: string; auth: string };
 
@@ -26,6 +29,12 @@ export function isValidTimeZone(tz: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** 0 = Sunday ... 6 = Saturday, in that time zone. */
+export function localWeekday(now: Date, tz: string): number {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(now);
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(name);
 }
 
 function localParts(now: Date, tz: string) {
@@ -93,6 +102,16 @@ export function isMorningDue(setting: ReminderSetting, now: Date): boolean {
   );
 }
 
+/** Sunday, in their chosen hour, and not already sent today. */
+export function isWeeklyDue(setting: ReminderSetting, now: Date): boolean {
+  if (!isValidTimeZone(setting.time_zone)) return false;
+  return (
+    localWeekday(now, setting.time_zone) === 0 &&
+    localHour(now, setting.time_zone) === setting.weekly_hour &&
+    setting.weekly_last_sent_on !== localDate(now, setting.time_zone)
+  );
+}
+
 export type ReminderDeps = {
   now: () => Date;
   /** Settings of everyone who has reminders turned on. */
@@ -118,6 +137,13 @@ export const MORNING_PAYLOAD = JSON.stringify({
   body: "Have a good day and accomplish your goals.",
   url: "/",
   tag: "morning-reminder",
+});
+
+export const WEEKLY_PAYLOAD = JSON.stringify({
+  title: "Your week in review",
+  body: "See where your time went, how your goals did, and how the week felt.",
+  url: "/reports/weekly",
+  tag: "weekly-report",
 });
 
 /** Sends to every device of the person. True if at least one device got it. */
@@ -154,6 +180,18 @@ export async function runReminders(deps: ReminderDeps): Promise<{ checked: numbe
       }
     } catch (e) {
       console.error("Morning reminder failed for a user", e);
+    }
+
+    // Weekly report: Sunday only, whatever they've logged.
+    try {
+      if (setting.weekly_enabled && isWeeklyDue(setting, now)) {
+        if (await deliver(deps, setting.user_id, WEEKLY_PAYLOAD)) {
+          await deps.markSent(setting.user_id, today, "weekly");
+          result.sent++;
+        }
+      }
+    } catch (e) {
+      console.error("Weekly report reminder failed for a user", e);
     }
 
     try {
