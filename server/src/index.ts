@@ -9,6 +9,7 @@ import { createUserClient, supabase, verifyToken } from "./supabase.js";
 import { parseDayText } from "./ai.js";
 import { askQuestion } from "./ask.js";
 import { weeklySummary } from "./weeklySummary.js";
+import { acceptShare, createShare, deleteShare, listShares, shareWeek } from "./shares.js";
 import { createRequireUser } from "./auth.js";
 import {
   deleteSubscription,
@@ -467,6 +468,13 @@ api.delete("/goals/:id", async (req, res) => {
   if (error) return res.status(500).json({ error: error.message });
   res.status(204).end();
 });
+
+// Friends: share a weekly digest by email (the other person must accept).
+api.get("/shares", listShares);
+api.post("/shares", createShare);
+api.post("/shares/:id/accept", acceptShare);
+api.delete("/shares/:id", deleteShare);
+api.get("/shares/:id/week", shareWeek);
 
 // Evening reminders (web push): settings, and this device's push subscription.
 api.get("/push/key", getPushKey);

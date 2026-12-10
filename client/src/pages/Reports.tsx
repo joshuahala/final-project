@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { CalendarRange, ListChecks, Radar, Smile, Sparkles, Target } from 'lucide-react'
+import { CalendarRange, ListChecks, Radar, Smile, Sparkles, Target, Users } from 'lucide-react'
 
 const reports = [
   {
@@ -31,6 +31,12 @@ const reports = [
     title: 'Mood Calendar',
     description: 'See how each day felt, month by month, with your average and a count of each mood.',
     icon: Smile,
+  },
+  {
+    to: '/reports/friends',
+    title: 'Friends',
+    description: 'Share a short weekly summary with friends, and see theirs: time per category and goal results.',
+    icon: Users,
   },
   {
     to: '/reports/ask',

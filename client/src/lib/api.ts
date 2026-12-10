@@ -48,6 +48,25 @@ export type Goal = {
   start_date: string // yyyy-MM-dd, local. Earlier days don't count.
 }
 
+export type ShareEntry = { id: number; email: string; status: 'pending' | 'accepted' }
+export type SharesList = { outgoing: ShareEntry[]; incoming: ShareEntry[] }
+
+/** How one of a friend's goals is going. The amount, kind and days of the goal are never sent. */
+export type FriendGoal = {
+  category_id: number
+  scope: 'today' | 'week' // today: a daily goal in the week in progress. week: a whole week.
+  progress: number // 0 to 1
+  met: boolean
+}
+
+/** What a friend shares: minutes per category per day (no event names), their categories, and goal progress. */
+export type ShareWeek = {
+  email: string
+  minutes: { category_id: number; day: string; minutes: number }[]
+  categories: Category[]
+  goals: FriendGoal[]
+}
+
 export type GoalInput = Pick<Goal, 'kind' | 'period' | 'minutes' | 'days'>
 
 /** Evening reminder settings. `hour` is the local hour of day (0-23). */
@@ -153,6 +172,14 @@ export const api = {
   updateGoal: (id: number, input: GoalInput) =>
     request<Goal>(`/goals/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
   deleteGoal: (id: number) => request<void>(`/goals/${id}`, { method: 'DELETE' }),
+  getShares: () => request<SharesList>('/shares'),
+  /** Invites someone by email. Looks the same whether or not they have an account. */
+  createShare: (email: string) => request<void>('/shares', { method: 'POST', body: JSON.stringify({ email }) }),
+  acceptShare: (id: number) => request<void>(`/shares/${id}/accept`, { method: 'POST' }),
+  /** Revokes a share you made, or declines / leaves one shared with you. */
+  deleteShare: (id: number) => request<void>(`/shares/${id}`, { method: 'DELETE' }),
+  getShareWeek: (id: number, q: { from: string; to: string; week: string; today: string; tz: string }) =>
+    request<ShareWeek>(`/shares/${id}/week?${new URLSearchParams(q)}`),
   getReminder: () => request<ReminderSetting>('/reminder'),
   saveReminder: (input: ReminderSetting) =>
     request<ReminderSetting>('/reminder', { method: 'PUT', body: JSON.stringify(input) }),

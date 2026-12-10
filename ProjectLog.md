@@ -26,4 +26,6 @@
 | 12/9/26   | Add goals                                          | 1     |
 | 12/9/26   | Testing                                            | 0.5   |
 | 12/10/26  | Add morning reminder, tweak UI, plan more features | 1     |
-| **Total** |                                                    | 26    |
+| 12/10/26  | Add event name deduplication and weekly report     | 1     |
+| 12/10/26  | Add friends: share weekly digest by email          | 1     |
+| **Total** |                                                    | 28    |
