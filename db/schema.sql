@@ -257,3 +257,37 @@ grant select, insert, update, delete on public.ignored_name_pair to authenticate
 drop policy if exists own_rows on public.ignored_name_pair;
 create policy own_rows on public.ignored_name_pair for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- ---------------------------------------------------------------------------
+-- Friends. An owner shares a weekly digest (time per category, and goal results) with someone by
+-- email. The person has to accept. Deleting the row revokes it (or declines it). Only the server
+-- (service role) touches this table; there are no policies, so the public keys can't read it.
+-- viewer_email is stored lower case; viewer_id is filled in when the viewer accepts.
+-- (Added later; running this block is enough for an existing database.)
+-- ---------------------------------------------------------------------------
+create table if not exists public.share (
+  id           bigint generated always as identity primary key,
+  owner_id     uuid not null references auth.users (id) on delete cascade,
+  viewer_email text not null check (viewer_email = lower(viewer_email)),
+  viewer_id    uuid references auth.users (id) on delete cascade,
+  status       text not null default 'pending' check (status in ('pending', 'accepted')),
+  created_at   timestamptz not null default now(),
+  constraint share_once unique (owner_id, viewer_email)
+);
+create index if not exists share_viewer_email_idx on public.share (viewer_email);
+create index if not exists share_viewer_id_idx on public.share (viewer_id);
+alter table public.share enable row level security;
+
+-- Minutes per category per local day (in time zone tz) for one person, without event names.
+-- Only the server calls this, and only after checking that the owner shared with the caller.
+create or replace function public.share_week(owner uuid, from_ts timestamptz, to_ts timestamptz, tz text)
+returns table (category_id bigint, day date, minutes integer)
+language sql security definer set search_path = ''
+as $$
+  select e.category_id, (e.start_time at time zone tz)::date, sum(e.duration)::integer
+  from public.event e
+  where e.user_id = owner and e.start_time >= from_ts and e.start_time < to_ts
+  group by 1, 2;
+$$;
+revoke all on function public.share_week(uuid, timestamptz, timestamptz, text) from public, anon, authenticated;
+grant execute on function public.share_week(uuid, timestamptz, timestamptz, text) to service_role;

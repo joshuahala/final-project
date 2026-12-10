@@ -1,10 +1,31 @@
 import { useMemo, useState } from 'react'
 import { addDays, format, isSameDay, startOfWeek } from 'date-fns'
 import { Button } from '@/components/ui/button'
+import type { Category } from '@/lib/api'
 import { categoryStyle } from '@/lib/categories'
 import { useAllEvents, useCategories } from '@/lib/eventStats'
 import { formatDuration } from '@/lib/time'
 import { cn } from '@/lib/utils'
+
+const NO_DAYS: ChartDay[] = []
+
+export type ChartDay = { date: Date; total: number; byCategory: Map<number, number> }
+
+/** The seven days (Monday first) from a list of events, matching by date range so DST days land correctly. */
+function bucketDays(weekKey: string, events: { start_time: string; duration: number; category_id: number }[]): ChartDay[] {
+  const start = new Date(`${weekKey}T00:00:00`)
+  const days: ChartDay[] = Array.from({ length: 7 }, (_, i) => ({ date: addDays(start, i), total: 0, byCategory: new Map<number, number>() }))
+  const end = addDays(start, 7)
+  for (const e of events) {
+    const t = new Date(e.start_time)
+    if (t < start || t >= end) continue
+    const slot = days.find((d) => t >= d.date && t < addDays(d.date, 1))
+    if (!slot) continue
+    slot.total += e.duration
+    slot.byCategory.set(e.category_id, (slot.byCategory.get(e.category_id) ?? 0) + e.duration)
+  }
+  return days
+}
 
 /** Stacked bar chart of the selected day's week (Monday first): time per category for each day. */
 export function WeekChart({
@@ -20,8 +41,82 @@ export function WeekChart({
   markDay?: boolean
 }) {
   const { data: events, isLoading, unavailableOffline } = useAllEvents()
-  const categoriesQuery = useCategories()
-  const categories = categoriesQuery.data
+  const categories = useCategories().data
+  const weekStart = startOfWeek(day, { weekStartsOn: 1 })
+  const weekKey = format(weekStart, 'yyyy-MM-dd')
+  const days = useMemo(() => bucketDays(weekKey, events ?? []), [events, weekKey])
+
+  return (
+    <WeekBars
+      days={events ? days : null}
+      status={unavailableOffline ? 'Not available offline' : isLoading ? 'Loading...' : 'Unavailable'}
+      categoryById={new Map((categories ?? []).map((c) => [c.id, c]))}
+      weekStart={weekStart}
+      day={day}
+      className={className}
+      title={title}
+      markDay={markDay}
+    />
+  )
+}
+
+/** The same chart for a friend: built from per-day category minutes, which carry no event names. */
+export function FriendWeekChart({
+  rows,
+  categories,
+  weekStart,
+  className,
+}: {
+  rows: { category_id: number; day: string; minutes: number }[]
+  categories: Category[]
+  weekStart: Date
+  className?: string
+}) {
+  const days = useMemo(() => {
+    const start = startOfWeek(weekStart, { weekStartsOn: 1 })
+    const list: ChartDay[] = Array.from({ length: 7 }, (_, i) => ({ date: addDays(start, i), total: 0, byCategory: new Map() }))
+    for (const r of rows) {
+      const slot = list.find((d) => format(d.date, 'yyyy-MM-dd') === r.day)
+      if (!slot) continue
+      slot.total += r.minutes
+      slot.byCategory.set(r.category_id, (slot.byCategory.get(r.category_id) ?? 0) + r.minutes)
+    }
+    return list
+  }, [rows, weekStart])
+  return (
+    <WeekBars
+      days={days}
+      status=""
+      categoryById={new Map(categories.map((c) => [c.id, c]))}
+      weekStart={startOfWeek(weekStart, { weekStartsOn: 1 })}
+      day={weekStart}
+      className={className}
+      title="By day"
+      markDay={false}
+    />
+  )
+}
+
+function WeekBars({
+  days: allDays,
+  status,
+  categoryById,
+  weekStart,
+  day,
+  className,
+  title,
+  markDay,
+}: {
+  /** null while the data isn't available; `status` says why */
+  days: ChartDay[] | null
+  status: string
+  categoryById: Map<number, Category>
+  weekStart: Date
+  day: Date
+  className?: string
+  title: string
+  markDay: boolean
+}) {
   // Hovering a bar previews a category; clicking a legend name pins it. Everything else is dimmed.
   const [hoveredId, setHoveredId] = useState<number | null>(null)
   const [pinnedId, setPinnedId] = useState<number | null>(null)
@@ -29,37 +124,18 @@ export function WeekChart({
   const dim = (id: number) => (activeId !== null && activeId !== id ? 'opacity-25' : '')
   const [mode, setMode] = useState<'stacked' | 'grouped'>('stacked')
 
-  const weekStart = startOfWeek(day, { weekStartsOn: 1 })
-  const weekKey = format(weekStart, 'yyyy-MM-dd')
-
-  const { days, max, maxCell, categoryIds } = useMemo(() => {
-    const start = new Date(`${weekKey}T00:00:00`)
-    const days = Array.from({ length: 7 }, (_, i) => ({
-      date: addDays(start, i),
-      total: 0,
-      byCategory: new Map<number, number>(),
-    }))
-    const end = addDays(start, 7)
-    for (const e of events ?? []) {
-      const t = new Date(e.start_time)
-      if (t < start || t >= end) continue
-      // Match by date range rather than index so DST days (23/25 hours) land correctly.
-      const slot = days.find((d) => t >= d.date && t < addDays(d.date, 1))
-      if (!slot) continue
-      slot.total += e.duration
-      slot.byCategory.set(e.category_id, (slot.byCategory.get(e.category_id) ?? 0) + e.duration)
-    }
+  const events = allDays
+  const days = allDays ?? NO_DAYS
+  const { max, maxCell, categoryIds } = useMemo(() => {
     const totals = new Map<number, number>()
     for (const d of days) for (const [id, m] of d.byCategory) totals.set(id, (totals.get(id) ?? 0) + m)
     return {
-      days,
       max: Math.max(0, ...days.map((d) => d.total)),
       maxCell: Math.max(0, ...days.flatMap((d) => [...d.byCategory.values()])),
       categoryIds: [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id),
     }
-  }, [events, weekKey])
+  }, [days])
 
-  const categoryById = new Map((categories ?? []).map((c) => [c.id, c]))
   const rangeLabel = `${format(weekStart, 'MMM d')} – ${format(addDays(weekStart, 6), 'MMM d')}`
 
   return (
@@ -81,7 +157,7 @@ export function WeekChart({
 
       {!events ? (
         <p className="text-sm text-muted-foreground">
-          {unavailableOffline ? 'Not available offline' : isLoading ? 'Loading...' : 'Unavailable'}
+          {status}
         </p>
       ) : max === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing logged this week.</p>
