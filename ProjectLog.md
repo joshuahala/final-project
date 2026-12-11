@@ -28,4 +28,6 @@
 | 12/10/26  | Add morning reminder, tweak UI, plan more features | 1     |
 | 12/10/26  | Add event name deduplication and weekly report     | 1     |
 | 12/10/26  | Add friends: share weekly digest by email          | 1     |
-| **Total** |                                                    | 28    |
+| 12/10/26  | Add user onboarding and tweak login UI             | 2     |
+| 12/10/26  | User testing and tweaking                          | 1     |
+| **Total** |                                                    | 31    |

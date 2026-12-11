@@ -2,3 +2,6 @@
 node_modules/
 dist/
 deploy/lambda.zip
+
+# Large demo video (too big for GitHub; host it elsewhere)
+proj-demo.mp4
