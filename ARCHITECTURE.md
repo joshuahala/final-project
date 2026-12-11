@@ -67,7 +67,7 @@ Dockerfile          alternative single-image build (the live deploy uses the Lam
 - Times are `timestamptz`. The client sends ISO strings and uses the device's local day for day boundaries.
 - `source` is `manual` or `ai`. `client_id` is a UUID the client picks when it creates an event, so a retried create can't make a duplicate.
 - Every row has a `user_id` (the owner). Row level security lets a signed-in user read and write only their own rows.
-- Uniqueness today: category `description` is still unique across all users, and `client_id` is unique across all users; per-user versions `(user_id, description)`, `(user_id, id)` and `(user_id, client_id)` exist beside them. The create is an upsert on `(user_id, client_id)`.
+- Uniqueness is per user: `(user_id, description)` for categories, `(user_id, id)` for the composite foreign key, and `(user_id, client_id)` for events. An event can only reference a category owned by the same user. The create is an upsert on `(user_id, client_id)`.
 
 ## Server
 
@@ -112,7 +112,7 @@ Static serving: `index.html`, `sw.js`, the manifest and icons are sent with `no-
 ## AI features
 
 - **Log with AI (`/ai/parse`):** the user types or pastes what they did. The server sends it to OpenAI with the user's categories and recent event names, using structured outputs, so the reply is validated JSON. The proposals are shown for review and edit; only approved ones are saved through `/ai/events`.
-- **Ask AI (`/ai/ask`):** a loop of up to 6 steps in which the model calls a `run_sql` tool with one SELECT. The query runs through the database function `ai_query`, as a role that can only SELECT from `event` and `category`, with a 5 second timeout and a 200 row cap. The model's answer comes back with the SQL it ran. The system prompt carries the user's local date and time zone.
+- **Ask AI (`/ai/ask`):** a loop of up to 6 steps in which the model calls a `run_sql` tool with one SELECT. The server calls `ai_prepare(user_id)`, which copies only that user's events and categories into temporary tables, then runs the query as `ai_reader`, a role that can only SELECT from those copies, with a 5 second timeout and a 200 row cap. The model's answer comes back with the SQL it ran. The system prompt carries the user's local date and time zone.
 
 ## Goals
 
@@ -147,9 +147,5 @@ All progress rules are pure functions in `client/src/lib/goals.ts` (with tests):
 
 ## Known limitations
 
-- New signups are turned off in Supabase; there is one account.
-- Ask AI is not yet limited to the caller's own rows: any signed-in user's question can read every user's events.
-- An event can still be attached to another user's category, and category names and `client_id` are still unique across all users.
-- The saved offline data and the outbox are not tied to a user, so they would carry over if a different person signed in on the same device.
 - Route handlers have no automated tests beyond the token middleware and the manual isolation script.
 - The app icons are placeholders. The offline and install behavior has been verified by tests and builds, but not yet on real devices.
