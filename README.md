@@ -13,7 +13,7 @@ Timefulness is an installable, offline-capable web app for logging what I do eac
 
 ## Demo
 
-**Demo video:** [docs/demo.mp4](docs/demo.mp4) (2 minutes)
+**Demo video:** [docs/demo.mp4](https://drive.google.com/file/d/1XO8dvxKADjb_Qta78OIIbjik5oW1zbmk/view?usp=sharing) (2 minutes)
 
 The demo walks through logging events, Log with AI, reports, and some of the features.
 
