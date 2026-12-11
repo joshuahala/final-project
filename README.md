@@ -42,8 +42,16 @@ This was a personal project I've been wanting to do for a while and I built it m
 erDiagram
     USERS ||--o{ CATEGORY : "owns"
     USERS ||--o{ EVENT : "owns"
+    USERS ||--o{ GOAL : "sets"
+    USERS ||--o{ DAY_MOOD : "records"
+    USERS ||--o| REMINDER : "has"
+    USERS ||--o{ PUSH_SUBSCRIPTION : "registers"
+    USERS ||--o{ IGNORED_NAME_PAIR : "keeps"
     USERS ||--o{ AI_USAGE : "has"
+    USERS ||--o{ SHARE : "shares as owner"
+    USERS |o--o{ SHARE : "views as viewer"
     CATEGORY ||--o{ EVENT : "classifies"
+    CATEGORY ||--o| GOAL : "has at most one"
 
     USERS {
         uuid id PK "Supabase auth.users"
@@ -68,21 +76,70 @@ erDiagram
         uuid client_id "idempotent offline create"
     }
 
+    GOAL {
+        bigint id PK
+        uuid user_id FK
+        bigint category_id FK "unique per user"
+        text kind "at_least or at_most"
+        text period "day or week"
+        int minutes
+        date start_date
+    }
+
+    DAY_MOOD {
+        uuid user_id PK, FK
+        date day PK
+        smallint mood "1 to 5"
+    }
+
+    REMINDER {
+        uuid user_id PK, FK
+        boolean enabled
+        smallint hour
+        text time_zone
+        boolean skip_if_logged
+    }
+
+    PUSH_SUBSCRIPTION {
+        bigint id PK
+        uuid user_id FK
+        timestamptz created_at
+    }
+
+    IGNORED_NAME_PAIR {
+        uuid user_id PK, FK
+        text name_a PK
+        text name_b PK
+    }
+
     AI_USAGE {
         uuid user_id PK, FK
         date day PK
         int count "AI requests that day"
     }
+
+    SHARE {
+        bigint id PK
+        uuid owner_id FK
+        uuid viewer_id FK "set on accept"
+        text status "pending or accepted"
+    }
 ```
 
-- Every row is owned by a user. Row level security lets a signed-in user read and write only their own rows.
+The diagram leaves out a few columns on purpose (for example the push notification keys and the friend's email address), since they are credentials or personal data. See `db/schema.sql` for the full definitions.
+
+- Every row is owned by a user, and deleting a user deletes their rows (`on delete cascade`). Row level security lets a signed-in user read and write only their own rows.
 - Each **Event** belongs to exactly one **Category**. The foreign key is `(user_id, category_id)`, so an event can only use a category owned by the same user.
 - A **Category** can have many Events. Its `description` is unique per user, and new accounts are seeded with six default categories by a trigger on `auth.users`.
 - `duration` is stored in minutes, and a check constraint keeps it equal to `end_time - start_time` (and `end_time > start_time`).
 - `source` records whether the event was typed by hand (`manual`) or approved from an AI suggestion (`ai`).
 - `client_id` is chosen by the client, so a retried create (offline sync) can't add a duplicate. It is unique per user.
+- A **Goal** is an "at least" or "at most" amount of time per day or week for one category, on chosen weekdays. It is unique on `(user_id, category_id)` and is deleted along with its category.
+- **Day mood** has one row per person per local day (mood 1 to 5).
+- **Reminder** holds one settings row per person (evening, morning and weekly notifications), and **Push subscription** has one row per device.
+- **Ignored name pair** remembers event names the user said are different, so they aren't suggested for merging again.
 - `AI_USAGE` holds one row per user per day and enforces the daily AI limit. Only the server touches it.
-- Other tables (goals, daily mood, reminders, push subscriptions, friends and shares) are described in `ARCHITECTURE.md` and `db/schema.sql`.
+- **Share** lets an owner send a weekly digest to a friend by email. The viewer has to accept, and `viewer_id` is filled in then. Only the server touches this table, and it has no policies, so the public keys can't read it.
 
 ### System design
 
